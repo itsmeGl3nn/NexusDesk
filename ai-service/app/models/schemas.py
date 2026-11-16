@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field, field_validator
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TicketContext(BaseModel):
@@ -36,3 +38,33 @@ class SuggestionRequest(BaseModel):
 	ticket: TicketContext
 	customer_history_limit: int = Field(default=5, ge=1, le=20)
 	similar_resolution_limit: int = Field(default=3, ge=0, le=10)
+
+
+class ModelResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class TriageResult(ModelResult):
+    priority: Literal["low", "medium", "high", "urgent"]
+    category: Literal["technical", "billing", "account", "general"]
+    reason: str
+
+
+class SentimentResult(ModelResult):
+    sentiment: Literal["positive", "neutral", "negative"]
+    score: int = Field(ge=0, le=100, description="Frustration or urgency, 0 lowest, 100 highest")
+    reason: str
+
+
+class ResponseSuggestion(ModelResult):
+    reply: str
+    insufficient_evidence: bool
+    source_ticket_ids: list[str]
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+
+
+class ChatResponse(ModelResult):
+    reply: str

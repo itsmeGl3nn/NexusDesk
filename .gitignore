@@ -151,6 +151,7 @@ yarn-error.log.swp
 
 # Docker
 .dockerignore
+!ai-service/.dockerignore
 docker-compose.override.yml
 
 # Temporary files

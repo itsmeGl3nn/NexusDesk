@@ -59,8 +59,16 @@ try {
         '--capabilities', 'CAPABILITY_NAMED_IAM', 'CAPABILITY_AUTO_EXPAND',
         '--resolve-s3', '--no-fail-on-empty-changeset'
     )
+    # Optional AI connection. Read secrets from the process environment, never a checked-in file.
+    $aiParameters = @()
+    if ($env:AI_SERVICE_URL -or $env:AI_SERVICE_TOKEN) {
+        if (-not $env:AI_SERVICE_URL -or -not $env:AI_SERVICE_TOKEN) {
+            throw 'Set both AI_SERVICE_URL and AI_SERVICE_TOKEN, or leave both unset.'
+        }
+        $aiParameters = @("AiServiceUrl=$env:AI_SERVICE_URL", "AiServiceToken=$env:AI_SERVICE_TOKEN")
+    }
     if ($Local) {
-        docker compose up -d floci ollama chroma
+        docker compose up -d floci
         Check 'Docker Compose failed. Start Docker Desktop with Linux containers.'
         $ready = $false
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -69,12 +77,13 @@ try {
             Start-Sleep -Seconds 2
         }
         if (-not $ready) { throw 'Floci did not become ready. Run docker compose logs floci.' }
-        $deployArgs += @('--no-confirm-changeset', '--parameter-overrides', 'AwsEndpoint=http://floci:4566')
+        $deployArgs += @('--no-confirm-changeset', '--parameter-overrides', 'AwsEndpoint=http://floci:4566') + $aiParameters
         samlocal @deployArgs
         Check 'samlocal deploy to Floci failed'
         & "$PSScriptRoot/docker/init.ps1" -StackName $StackName -Region $Region
         & "$PSScriptRoot/docker/verify.ps1" -StackName $StackName -Region $Region
     } else {
+        if ($aiParameters.Count -gt 0) { $deployArgs += @('--parameter-overrides') + $aiParameters }
         if (-not $SkipGuided -and -not (Test-Path samconfig.toml)) { $deployArgs += '--guided' }
         sam @deployArgs
         Check 'SAM deployment failed'

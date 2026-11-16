@@ -1,6 +1,6 @@
 # Start NexusDesk and test it manually
 
-Use PowerShell on Windows. Run commands from your NexusDesk checkout unless a different folder is shown. Examples use `D:\NexusDesk`; for this worktree use `C:\Users\joyce\.codex\worktrees\3a33\NexusDesk` instead.
+Use PowerShell on Windows. Run commands from `D:\NexusDesk` unless a different folder is shown.
 
 The local AWS services run in **Floci**. The backend runs as Lambda functions inside Floci, reached through API Gateway. Deploying the backend prepares those functions; requests invoke them automatically. The frontend runs in a separate Vite terminal.
 
@@ -38,21 +38,21 @@ In **Terminal 1**:
 cd D:\NexusDesk
 docker desktop start
 docker info
-docker compose up -d floci ollama chroma
+docker compose up -d floci
 docker compose ps
 ```
 
 Wait until Docker's Linux engine is ready. If the CLI startup hangs or the engine is unavailable, open Docker Desktop from the Start menu and wait for it to finish starting, then rerun the Compose command.
 
-The Compose command starts Floci, Ollama, and ChromaDB in the background. These use Docker volumes to retain local data.
+The command starts Floci in the background with a Docker volume to retain local data.
 
 | Service | Address |
 |---|---|
 | Floci AWS endpoint | `http://localhost:4566` |
-| Ollama | `http://localhost:11434` |
-| ChromaDB | `http://localhost:8001` |
+| AI service (optional) | `http://localhost:8000` |
+| ChromaDB (optional) | `http://localhost:8001` |
 
-Ollama and ChromaDB are included in the deployment checks. The current login and ticket pages do not require a downloaded AI model or the separate Python AI application.
+Login and ticket pages work without AI. For Phase 8, follow [the AI service guide](ai-service/README.md): start `docker compose up -d --build ai-service chroma`, check `/health`, and leave `AI_ENABLED=false` until ready to supply OpenAI credentials for live testing. No Ollama or local model download is required.
 
 ## 3. Deploy/start the backend
 
@@ -190,7 +190,7 @@ After the initial deployment, with Docker Desktop ready:
 
 ```powershell
 cd D:\NexusDesk
-docker compose up -d floci ollama chroma
+docker compose up -d floci
 .\start-ui.ps1
 ```
 
@@ -219,7 +219,7 @@ The standard shutdown preserves the Docker data volumes. Adding `-v` deletes the
 | Port 5173 is occupied | Stop the existing Vite terminal with Ctrl+C or use its running UI. |
 | PowerShell blocks the startup script | Use `powershell -ExecutionPolicy Bypass -File .\start-ui.ps1` for that invocation. |
 | PowerShell blocks the deployment script | Use `powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -Local` for that invocation. |
-| Floci stopped during a check | Restart with `docker compose up -d floci ollama chroma`, then retry the health check. |
+| Floci stopped during a check | Restart with `docker compose up -d floci`, then retry the health check. |
 | Login fails with the documented demo credentials | Confirm Floci is ready and that the account exists in the current Cognito user pool. Create it only on a fresh database. |
 
 Inspect the local AWS service logs:

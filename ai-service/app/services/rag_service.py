@@ -2,16 +2,21 @@ from typing import Any
 
 from app.models.schemas import CustomerContext, HistoryItem, ResolvedTicket, TicketContext
 from app.services.chroma_service import ChromaService
+from app.services.embedding_service import EmbeddingService
+from app.services.openai_service import AIUnavailable
 
 
 class RagService:
-	def __init__(self, collection: Any | None = None) -> None:
-		self._collection = collection or ChromaService().resolved_tickets
+	def __init__(self, collection: Any | None = None, embeddings: Any | None = None) -> None:
+		self._collection = collection if collection is not None else ChromaService().resolved_tickets
+		self._embeddings = embeddings or EmbeddingService()
 
 	def index_resolved_ticket(self, ticket: ResolvedTicket) -> None:
-		self._collection.upsert(
+		document = self._document(ticket)
+		self._store("upsert",
 			ids=[self._document_id(ticket.tenant_id, ticket.ticket_id)],
-			documents=[self._document(ticket)],
+			documents=[document],
+			embeddings=self._embeddings.embed([document]),
 			metadatas=[
 				{
 					"tenant_id": ticket.tenant_id,
@@ -24,13 +29,16 @@ class RagService:
 			],
 		)
 
+	def delete_resolved_ticket(self, tenant_id: str, ticket_id: str) -> None:
+		self._store("delete", ids=[self._document_id(tenant_id, ticket_id)], where={"tenant_id": tenant_id})
+
 	def get_customer_context(
 		self,
 		ticket: TicketContext,
 		customer_history_limit: int = 5,
 		similar_resolution_limit: int = 3,
 	) -> CustomerContext:
-		query = f"{ticket.subject}\n{ticket.description}"
+		query = self._embeddings.embed([f"{ticket.subject}\n{ticket.description}"])
 		customer_results = self._query(
 			query,
 			customer_history_limit,
@@ -63,13 +71,19 @@ class RagService:
 			similar_resolutions=similar_resolutions,
 		)
 
-	def _query(self, text: str, limit: int, where: dict[str, Any]) -> dict[str, Any]:
-		return self._collection.query(
-			query_texts=[text],
+	def _query(self, vectors: list[list[float]], limit: int, where: dict[str, Any]) -> dict[str, Any]:
+		return self._store("query",
+			query_embeddings=vectors,
 			n_results=limit,
 			where=where,
 			include=["metadatas", "distances"],
 		)
+
+	def _store(self, method: str, **kwargs):
+		try:
+			return getattr(self._collection, method)(**kwargs)
+		except Exception as error:
+			raise AIUnavailable("AI retrieval storage is unavailable") from error
 
 	@staticmethod
 	def _items(results: dict[str, Any]) -> list[HistoryItem]:

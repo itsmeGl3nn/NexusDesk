@@ -20,6 +20,4 @@ $functions = LocalAws lambda list-functions
 if ($functions.Functions.Count -lt 11) { throw 'Expected Lambda functions were not provisioned' }
 $response = Invoke-RestMethod "$api/ping" -TimeoutSec 120
 if ($response.status -ne 'ok') { throw 'API Gateway / Lambda ping failed' }
-Invoke-RestMethod http://localhost:11434/api/tags -TimeoutSec 10 | Out-Null
-Invoke-RestMethod http://localhost:8001/api/v2/heartbeat -TimeoutSec 10 | Out-Null
-Write-Host "PASS: DynamoDB, S3, Lambda, API Gateway, Ollama, ChromaDB. API: $api"
+Write-Host "PASS: DynamoDB, S3, Lambda, API Gateway. API: $api"

@@ -1,14 +1,14 @@
 import type { Ticket } from "./ticket.types";
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL ?? "http://localhost:8000";
-
 export async function indexResolvedTicket(ticket: Ticket): Promise<void> {
-  if (!ticket.resolution) return;
+  const serviceUrl = process.env.AI_SERVICE_URL?.replace(/\/+$/, "");
+  const token = process.env.AI_SERVICE_TOKEN;
+  if (!ticket.resolution || !serviceUrl || !token) return;
 
-  const response = await fetch(`${AI_SERVICE_URL}/ai/resolved-tickets`, {
+  const response = await fetch(`${serviceUrl}/ai/resolved-tickets`, {
     method: "POST",
-    signal: AbortSignal.timeout(3000),
-    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(5000),
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({
       tenant_id: ticket.tenantId,
       ticket_id: ticket.ticketId,

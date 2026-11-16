@@ -704,6 +704,8 @@ ai-service/                          # 🐍 Python AI Microservice
 - Escalation alerts
 
 ### Phase 8 — AI Infrastructure (Python)
+Implementation configuration: use OpenAI for generation and embeddings, with blank server-side credentials and AI disabled by default. Ollama/local-model requirements below are superseded by this choice. See [AI setup and evaluation](ai-service/README.md) and [implementation plan](docs/superpowers/plans/2026-11-16-phase8-openai.md). Current delivery status remains in the [MyOS project card](<D:/CODEX/MyOS/projects/NexusDesk AI Powered.md>).
+
 - Create `ai-service/` Python project (FastAPI + uvicorn)
 - `requirements.txt` (fastapi, uvicorn, ollama, chromadb, langchain, langchain-ollama, instructor, pydantic, httpx)
 - Dockerfile for ai-service (Python 3.12-slim)

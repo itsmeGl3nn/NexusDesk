@@ -1,16 +1,24 @@
-from fastapi import FastAPI
-from app.routers import chat, context, embeddings, escalation, sentiment, suggest, triage
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.dependencies import require_service_access
+from app.routers import chat, context, embeddings, sentiment, suggest, triage
+from app.services.openai_service import AIUnavailable
 
 app = FastAPI(title="AI Service")
 
-app.include_router(triage.router, prefix="/ai", tags=["triage"])
-app.include_router(sentiment.router, prefix="/ai", tags=["sentiment"])
-app.include_router(suggest.router, prefix="/ai", tags=["suggest"])
-app.include_router(escalation.router, prefix="/ai", tags=["escalation"])
-app.include_router(chat.router, prefix="/ai", tags=["chat"])
-app.include_router(embeddings.router, prefix="/ai", tags=["embeddings"])
-app.include_router(context.router, prefix="/ai", tags=["context"])
+for name, module in [("triage", triage), ("sentiment", sentiment), ("suggest", suggest),
+                     ("chat", chat), ("embeddings", embeddings), ("context", context)]:
+    app.include_router(module.router, prefix="/ai", tags=[name], dependencies=[Depends(require_service_access)])
+
+
+@app.exception_handler(AIUnavailable)
+async def unavailable(_request: Request, error: AIUnavailable):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    # Configuration readiness only; never spend credits or claim provider/balance health.
+    return {"status": "ok", "provider": "openai", "ai_ready": settings.ai_ready,
+            "ai_enabled": settings.ai_enabled}

@@ -26,13 +26,13 @@ docker desktop start
 ```
 
 The script installs backend dependencies, bundles handlers, runs `sam build`,
-starts Floci/Ollama/ChromaDB, and runs `samlocal deploy`. It uses dummy AWS
+starts Floci, and runs `samlocal deploy`. It uses dummy AWS
 credentials within the script and restores the previous environment afterward.
 SAM creates Lambda functions, a REST API, five DynamoDB tables, Cognito resources,
 and an attachments bucket. The local setup script also creates the three Cognito groups because Floci does not materialize that CloudFormation resource type. Resources are not seeded by the old LocalStack hooks.
 
 Wait for the final `PASS` message. The checks exercise API Gateway and Lambda at
-`/ping`, inspect DynamoDB/S3/Lambda, and check Ollama and ChromaDB endpoints.
+`/ping` and inspect DynamoDB/S3/Lambda. AI checks are separate; see [the AI guide](ai-service/README.md).
 
 ## 3. Start the UI
 
@@ -75,14 +75,14 @@ After the first successful deployment:
 ```powershell
 cd D:\NexusDesk
 docker desktop start
-docker compose up -d floci ollama chroma
+docker compose up -d floci
 .\start-ui.ps1
 ```
 
-Floci data, Ollama models, and ChromaDB data use named Docker volumes. Rerun
+Floci and optional ChromaDB data use named Docker volumes. Rerun
 `.\deploy.ps1 -Local` after backend or SAM changes. Restart the UI script after redeploying because Floci can assign a new API ID. Frontend edits reload in Vite.
-The AI application and model download are separate from this infrastructure phase;
-Ollama starts without a downloaded model.
+Start the optional OpenAI-backed application with `docker compose up -d --build ai-service chroma`.
+AI is disabled until configured; no local model download is required.
 
 ## 6. Stop
 
@@ -105,7 +105,7 @@ Do not add `-v` unless you intend to delete the local data volumes.
 - **API errors:** inspect `docker compose logs floci`; confirm `http://localhost:5173/api/ping` returns `{"status":"ok"}`.
 - **PowerShell blocks scripts:** use `powershell -ExecutionPolicy Bypass -File .\start-ui.ps1` for that invocation.
 
-Service ports: Floci `4566`, UI `5173`, Ollama `11434`, ChromaDB `8001`.
+Service ports: Floci `4566`, UI `5173`, optional AI service `8000`, ChromaDB `8001`.
 For custom stacks, pass the same `-StackName` and `-Region` to both scripts.
 
 References: [Floci quick start](https://floci.io/floci/getting-started/quick-start/),

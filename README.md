@@ -36,7 +36,7 @@ docker desktop start
 ```
 
 The deployment script installs and bundles the backend, builds the SAM template,
-starts Floci/Ollama/ChromaDB, deploys the stack through Floci, creates local
+starts Floci, deploys the stack through Floci, creates local
 Cognito groups, and runs infrastructure checks. `samlocal` is the endpoint
 wrapper; the AWS emulator is Floci. The scripts use temporary dummy AWS
 credentials and restore the previous process environment afterward.
@@ -57,7 +57,7 @@ For daily startup after the first deployment:
 ```powershell
 cd D:\NexusDesk
 docker desktop start
-docker compose up -d floci ollama chroma
+docker compose up -d floci
 .\start-ui.ps1
 ```
 
@@ -129,22 +129,23 @@ flowchart LR
     Cognito[Cognito user pool]
     Data[(DynamoDB tenant records)]
     AI[Optional Python AI service]
-    Ollama[Ollama]
+    OpenAI[OpenAI API]
     Chroma[(ChromaDB)]
 
     Browser --> Proxy --> Gateway --> Lambda
     Lambda --> Cognito
     Lambda --> Data
     Lambda -. resolved ticket indexing .-> AI
-    AI --> Ollama
+    AI --> OpenAI
     AI --> Chroma
 ```
 
 Floci hosts local API Gateway, Lambda, Cognito, DynamoDB, CloudFormation, and
 S3 resources. AWS SAM describes the deployment in
 [`infrastructure/template.yaml`](infrastructure/template.yaml). The root Compose
-file starts Floci, Ollama, and ChromaDB. It does not start the Python AI
-application or download LLM models; those need separate setup.
+file defines Floci, the Python AI service, and ChromaDB. The backend deploy
+script starts only Floci. Start AI separately with
+`docker compose up -d --build ai-service chroma`; AI is disabled until configured.
 
 | Layer | Current implementation |
 |---|---|
@@ -155,7 +156,7 @@ application or download LLM models; those need separate setup.
 | Data | DynamoDB Users, Tickets, Tenants, Calls, and Logs tables |
 | Attachments | S3 bucket provisioned by SAM |
 | Local AWS services | Floci at `http://localhost:4566` |
-| AI service | Python/FastAPI source with Ollama and ChromaDB integrations |
+| AI service | Python/FastAPI, OpenAI generation/embeddings, ChromaDB retrieval |
 
 Tenant-owned records use a `TENANT#<tenantId>` partition key and entity sort
 keys such as `USER#<userId>` and `TICKET#<ticketId>`. Tickets carry customer
@@ -214,10 +215,11 @@ WebSockets and public contact submission remain future work.
 
 ## AI direction
 
-The Python source under `ai-service/` includes triage, sentiment, response
-suggestion, escalation, routing, and analytics agents. These are separate from
-the Phase 2 frontend foundation and require an AI application and downloaded
-models to run.
+The Python service under `ai-service/` provides typed triage, sentiment, chat,
+response suggestions, and retrieval endpoints. It uses OpenAI for generation
+and embeddings; no local model or Ollama is required. Automatic agents and
+frontend AI integration remain later work. The service starts with AI disabled
+and blank credential placeholders. See the [AI setup and live-testing guide](ai-service/README.md).
 
 The shared customer-context endpoint assembles two collections:
 
@@ -286,7 +288,7 @@ into the browser address bar sends GET and will not sign you in.
 |---|---|
 | Frontend | `http://localhost:5173` |
 | Floci | `http://localhost:4566` |
-| Ollama | `http://localhost:11434` |
+| AI service (optional) | `http://localhost:8000` |
 | ChromaDB | `http://localhost:8001` |
 
 Stop the frontend with **Ctrl+C**, then run `docker compose down` from the
