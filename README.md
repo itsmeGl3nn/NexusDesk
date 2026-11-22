@@ -1,20 +1,23 @@
 # NexusDesk
 
-NexusDesk is a contact center application with a React frontend, a serverless
-TypeScript API, Cognito authentication, and tenant-scoped DynamoDB records.
-Local development uses **Floci** to run the AWS services on port **4566**.
+**AI-assisted ticket triage and case management for customer support teams.**
 
-The frontend foundation includes login, a dashboard, ticket list and detail
-views, an authenticated contact form, shared navigation, and loading and error
-states. Phases 3–6 include validated ticket CRUD with pagination and assignment
-filters, stored-profile RBAC, simulated calls, ticket notes, and transactional
-audit logs. Real telephony, advanced analytics, notifications, and AI workflows
-remain later delivery work; some dashboard metrics are labeled as demo values.
+New tickets arrive as free text. Support teams have to decide what needs attention first, understand the customer's experience, and find relevant past cases. NexusDesk is an early-stage startup project building one workspace for that work, from the first triage decision through assignment and resolution.
 
-See [FLOCI.md](FLOCI.md) for detailed Windows setup and troubleshooting.
-See [MANUAL_TESTING.md](MANUAL_TESTING.md) for startup commands and the manual login, logout, and ticket test checklist.
-For a conventional deployment alternative, see the
-[Non-Serverless Migration Plan](NON_SERVERLESS_MIGRATION_PLAN.md).
+## What works today
+
+| Workflow | Current capability |
+|---|---|
+| Manage tickets | Create and filter tickets, assign owners, add notes, and record resolutions. |
+| Analyze new tickets | With AI configured, save a suggested priority, category, and sentiment assessment on the ticket. The ticket can still be created when AI is unavailable. |
+| Retrieve prior resolutions | The optional AI service can look up resolved tickets for the same customer and similar cases within the same tenant. |
+| Oversee support operations | Use agent, supervisor, and administrator roles, review audit history, and track simulated calls. |
+
+## Product status
+
+NexusDesk is in development and can be explored through a local demo. Live AI evaluation is still pending. Agent-facing reply suggestions and live telephony are planned.
+
+For developer setup details, see the [Floci guide](FLOCI.md) and [manual testing checklist](MANUAL_TESTING.md). The [non-serverless migration plan](NON_SERVERLESS_MIGRATION_PLAN.md) describes a deployment alternative.
 
 ## Start locally (Windows / PowerShell)
 
@@ -213,7 +216,7 @@ tenant users. Public signup cannot choose an existing tenant or privileged role;
 admins provision existing-tenant users with `POST /users` (including password).
 WebSockets and public contact submission remain future work.
 
-## AI direction
+## Optional AI service
 
 The Python service under `ai-service/` provides typed triage, sentiment, chat,
 response suggestions, and retrieval endpoints. It uses OpenAI for generation
