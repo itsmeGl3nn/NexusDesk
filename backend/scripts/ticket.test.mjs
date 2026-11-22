@@ -199,6 +199,26 @@ try {
   assert.equal(analyzed.sentimentScore, 81);
   assert.equal(analyzed.sentimentReason, sentiment.reason);
 
+  const analyzedPath = { pathParameters: { id: analyzed.ticketId } };
+  const slaDueAt = '2026-12-03T00:00:00Z';
+  assert.equal((await invoke(handlers.updateTicketHandler, { slaDueAt }, analyzedPath)).statusCode, 403);
+  const withDeadline = await invoke(handlers.updateTicketHandler, { slaDueAt }, {
+    ...analyzedPath, auth: { ...auth, role: 'supervisor' },
+  });
+  assert.equal(withDeadline.statusCode, 200);
+  assert.equal(decode(withDeadline).slaDueAt, slaDueAt);
+
+  globalThis.fetch = async url => url.endsWith('/sentiment')
+    ? Response.json({ sentiment: 'neutral', score: 22, reason: 'Issue acknowledged' })
+    : new Response(null, { status: 503 });
+  const edited = await invoke(handlers.updateTicketHandler, { description: 'Support has acknowledged the issue' }, analyzedPath);
+  assert.equal(edited.statusCode, 200);
+  assert.equal(decode(edited).previousSentimentScore, 81);
+  assert.equal(decode(edited).sentimentScore, 22);
+  const otherCustomer = await invoke(handlers.updateTicketHandler, { customerEmail: 'new@example.test' }, analyzedPath);
+  assert.equal(otherCustomer.statusCode, 200);
+  assert.equal(decode(otherCustomer).previousSentimentScore, undefined);
+
   globalThis.fetch = async (url) => url.endsWith('/triage') ? Response.json(triage) : new Response(null, { status: 503 });
   const triageOnly = await createAndRead();
   assert.equal(triageOnly.priority, 'urgent');
