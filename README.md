@@ -217,8 +217,8 @@ WebSockets and public contact submission remain future work.
 
 The Python service under `ai-service/` provides typed triage, sentiment, chat,
 response suggestions, and retrieval endpoints. It uses OpenAI for generation
-and embeddings; no local model or Ollama is required. Automatic agents and
-frontend AI integration remain later work. The service starts with AI disabled
+and embeddings. With AI configured, the backend saves triage and sentiment
+results after ticket creation. The service starts with AI disabled
 and blank credential placeholders. See the [AI setup and live-testing guide](ai-service/README.md).
 
 The shared customer-context endpoint assembles two collections:
@@ -234,7 +234,7 @@ subject, description, resolution, tenant, customer email, and timestamp to
 `POST /ai/resolved-tickets` for indexing. Indexing failures are logged without
 rolling back the saved ticket update.
 
-Later delivery work includes automatic triage and assignment, suggested
+Later delivery work includes automatic assignment, suggested
 responses in the UI, call integration with Amazon Connect,
 real-time notifications, analytics, public intake, and production deployment.
 

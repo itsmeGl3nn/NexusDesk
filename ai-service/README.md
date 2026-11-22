@@ -1,6 +1,6 @@
 # NexusDesk AI service
 
-Phase 8 provides FastAPI, typed OpenAI generation, remote embeddings, and tenant-filtered Chroma retrieval. It requires no Ollama or local model downloads. Phase 7 WebSockets are independent; automatic agents and the AI UI remain Phase 9 work.
+Phase 8 provides FastAPI, typed OpenAI generation, remote embeddings, and tenant-filtered Chroma retrieval. The first Phase 9 slice runs triage and sentiment analysis on newly created tickets.
 
 ## Start without spending credits
 
@@ -55,9 +55,11 @@ All `/ai/*` routes require the internal token and enabled/configured AI. `/healt
 
 `TicketContext` contains `tenant_id`, `ticket_id`, `customer_email`, `subject`, and `description`. `ResolvedTicket` adds `resolution` and `resolved_at`. Retrieved text is untrusted; prompts forbid following embedded instructions, and suggestion source IDs must be a subset of retrieved IDs. This does not replace live quality/injection evaluation.
 
-## Connect ticket resolution to indexing
+## Connect tickets to the AI service
 
-The existing Node client sends a resolved ticket after the DynamoDB transaction succeeds. With either connection setting blank, it skips indexing. Configure both process variables before deploying:
+After the creation transaction commits, the backend calls triage and sentiment in parallel. It waits up to five seconds for each response and saves valid results in a second audited transaction. Triage adds `priority`, `category`, and `triageReason`. Sentiment adds `sentiment`, `sentimentScore` (frustration or urgency, 0–100), and `sentimentReason`. Each endpoint can succeed independently. A newer ticket revision takes precedence over late analysis. Creation still returns HTTP 201 when AI is disabled, unreachable, or its results cannot be saved.
+
+The same client indexes tickets when they transition to resolved. With either connection setting blank, it skips both analysis and indexing. Configure both process variables before deploying:
 
 ```powershell
 $env:AI_SERVICE_URL = 'http://ai-service:8000' # Floci Lambda Docker network

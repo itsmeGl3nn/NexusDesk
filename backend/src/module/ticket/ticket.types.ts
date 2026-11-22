@@ -1,4 +1,5 @@
 import type { TicketStatus } from "./ticket.status";
+import type { TriageResult, SentimentResult } from "./ticket.ai";
 
 export interface Ticket {
     PK: string;
@@ -9,6 +10,12 @@ export interface Ticket {
     customerEmail: string;
     subject: string;
     description: string;
+    priority?: TriageResult["priority"];
+    category?: TriageResult["category"];
+    triageReason?: string;
+    sentiment?: SentimentResult["sentiment"];
+    sentimentScore?: number;
+    sentimentReason?: string;
     resolution?: string;
     assignedTo?: string;
     status: TicketStatus;

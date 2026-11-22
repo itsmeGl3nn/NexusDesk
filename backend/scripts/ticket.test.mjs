@@ -62,6 +62,13 @@ globalThis.__ticketTestDocClient = {
 };
 
 Object.assign(process.env, { TICKETS_TABLE: 'TicketTest', USERS_TABLE: 'UserTest', LOGS_TABLE: 'LogTest' });
+delete process.env.AI_SERVICE_URL;
+delete process.env.AI_SERVICE_TOKEN;
+const aiRequests = [];
+globalThis.fetch = async (url, options) => {
+  aiRequests.push({ url, options });
+  throw new Error('Unexpected HTTP request');
+};
 const directory = await mkdtemp(join(tmpdir(), 'nexusdesk-tickets-'));
 try {
   const outfile = join(directory, 'tickets.cjs');
@@ -77,7 +84,6 @@ try {
             export const authorize = (handler, permission) => async (event) =>
               hasPermission(event.auth.role, permission) ? handler(event) : { statusCode: 403, body: '{"message":"Insufficient permissions"}' };`, loader: 'ts',
         }));
-        builder.onLoad({ filter: /[\\/]ticket\.ai\.ts$/ }, () => ({ contents: 'export async function indexResolvedTicket() {}', loader: 'ts' }));
       },
     }],
   });
@@ -159,7 +165,65 @@ try {
   assert.equal((await invoke(handlers.deleteTicketHandler, undefined, { ...ticketPath, auth: { ...auth, role: 'supervisor' } })).statusCode, 200);
   assert.equal(auditCount(), auditsBeforeDelete + 1);
   assert.equal((await invoke(handlers.getTicketHandler, undefined, ticketPath)).statusCode, 404);
-  console.log('PASS: ticket validation, tenant isolation, audited CRUD, assignment RBAC, stale write rejection, filtered pagination and cursor scope');
+  assert.equal(aiRequests.length, 0, 'Unconfigured AI skips HTTP entirely');
+
+  process.env.AI_SERVICE_URL = 'http://ai-service:8000/';
+  process.env.AI_SERVICE_TOKEN = 'test-token';
+  const triage = { priority: 'urgent', category: 'billing', reason: 'Payment blocked' };
+  const sentiment = { sentiment: 'negative', score: 81, reason: 'Customer is frustrated' };
+  globalThis.fetch = async (url, options) => {
+    const context = JSON.parse(options.body);
+    aiRequests.push({ url, options, context, committed: records('TicketTest').has(`TENANT#tenant-a|TICKET#${context.ticket_id}`) });
+    return Response.json(url.endsWith('/triage') ? triage : sentiment);
+  };
+  const createAndRead = async () => {
+    const response = await create();
+    assert.equal(response.statusCode, 201);
+    const saved = await invoke(handlers.getTicketHandler, undefined, { pathParameters: { id: decode(response).ticketId } });
+    assert.equal(saved.statusCode, 200);
+    return decode(saved);
+  };
+  const analyzed = await createAndRead();
+  assert.deepEqual(aiRequests.map(call => call.url).sort(), ['http://ai-service:8000/ai/sentiment', 'http://ai-service:8000/ai/triage']);
+  for (const { options, context, committed } of aiRequests) {
+    assert.ok(committed, 'AI runs only after ticket creation commits');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.authorization, 'Bearer test-token');
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.deepEqual(context, { tenant_id: 'tenant-a', ticket_id: analyzed.ticketId, customer_email: 'customer@example.test', subject: 'Test', description: 'Description' });
+  }
+  assert.equal(analyzed.priority, 'urgent');
+  assert.equal(analyzed.category, 'billing');
+  assert.equal(analyzed.triageReason, triage.reason);
+  assert.equal(analyzed.sentiment, 'negative');
+  assert.equal(analyzed.sentimentScore, 81);
+  assert.equal(analyzed.sentimentReason, sentiment.reason);
+
+  globalThis.fetch = async (url) => url.endsWith('/triage') ? Response.json(triage) : new Response(null, { status: 503 });
+  const triageOnly = await createAndRead();
+  assert.equal(triageOnly.priority, 'urgent');
+  assert.equal(triageOnly.sentiment, undefined);
+
+  globalThis.fetch = async (url) => Response.json(url.endsWith('/triage') ? { ...triage, priority: 'critical' } : sentiment);
+  const sentimentOnly = await createAndRead();
+  assert.equal(sentimentOnly.priority, undefined);
+  assert.equal(sentimentOnly.sentimentScore, 81);
+
+  globalThis.fetch = async (url) => {
+    if (url.endsWith('/triage')) throw new Error('Connection refused');
+    return Response.json({ ...sentiment, score: 101 });
+  };
+  const unavailable = await createAndRead();
+  assert.equal(unavailable.priority, undefined);
+  assert.equal(unavailable.sentimentScore, undefined);
+  assert.equal(unavailable.updatedAt, unavailable.createdAt);
+
+  globalThis.fetch = async (url) => Response.json(url.endsWith('/triage') ? triage : sentiment);
+  changeBeforeWrite = true;
+  const concurrent = await createAndRead();
+  assert.equal(concurrent.priority, undefined, 'Late analysis cannot overwrite a newer ticket version');
+  assert.ok(concurrent.updatedAt > concurrent.createdAt);
+  console.log('PASS: ticket CRUD, audit, RBAC, pagination, post-create AI contracts, partial results, unavailable AI and stale analysis');
 } finally {
   delete globalThis.__ticketTestDocClient;
   const resolvedDirectory = resolve(directory);
