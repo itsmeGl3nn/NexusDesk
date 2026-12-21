@@ -202,22 +202,63 @@ try {
   const analyzedPath = { pathParameters: { id: analyzed.ticketId } };
   const slaDueAt = '2026-12-03T00:00:00Z';
   assert.equal((await invoke(handlers.updateTicketHandler, { slaDueAt }, analyzedPath)).statusCode, 403);
+  const riskRequests = [];
+  const risk = { risk: 85, reason: 'High frustration and an approaching deadline.' };
+  globalThis.fetch = async (url, options) => {
+    riskRequests.push({ url, body: JSON.parse(options.body) });
+    return Response.json(risk);
+  };
   const withDeadline = await invoke(handlers.updateTicketHandler, { slaDueAt }, {
     ...analyzedPath, auth: { ...auth, role: 'supervisor' },
   });
   assert.equal(withDeadline.statusCode, 200);
   assert.equal(decode(withDeadline).slaDueAt, slaDueAt);
+  assert.deepEqual(riskRequests, [{
+    url: 'http://ai-service:8000/ai/escalation-risk',
+    body: {
+      ticket: aiRequests[0].context, status: 'open', priority: 'urgent',
+      sentiment_score: 81, sla_due_at: slaDueAt,
+    },
+  }]);
+  const scored = decode(await invoke(handlers.getTicketHandler, undefined, analyzedPath));
+  assert.equal(scored.escalationRisk, 85);
+  assert.equal(scored.escalationReason, risk.reason);
 
   globalThis.fetch = async url => url.endsWith('/sentiment')
     ? Response.json({ sentiment: 'neutral', score: 22, reason: 'Issue acknowledged' })
     : new Response(null, { status: 503 });
   const edited = await invoke(handlers.updateTicketHandler, { description: 'Support has acknowledged the issue' }, analyzedPath);
   assert.equal(edited.statusCode, 200);
+  assert.equal(decode(edited).escalationRisk, undefined, 'A failed reassessment clears the obsolete score');
   assert.equal(decode(edited).previousSentimentScore, 81);
   assert.equal(decode(edited).sentimentScore, 22);
   const otherCustomer = await invoke(handlers.updateTicketHandler, { customerEmail: 'new@example.test' }, analyzedPath);
   assert.equal(otherCustomer.statusCode, 200);
   assert.equal(decode(otherCustomer).previousSentimentScore, undefined);
+
+  globalThis.fetch = async () => {
+    changeBeforeWrite = true;
+    return Response.json(risk);
+  };
+  const raced = await invoke(handlers.updateTicketHandler, { status: 'in_progress' }, analyzedPath);
+  assert.equal(raced.statusCode, 200);
+  const afterRace = decode(await invoke(handlers.getTicketHandler, undefined, analyzedPath));
+  assert.equal(afterRace.status, 'in_progress');
+  assert.equal(decode(raced).updatedAt, afterRace.updatedAt, 'Return the winning revision after a scoring conflict');
+  assert.equal(afterRace.escalationRisk, undefined, 'Late risk cannot overwrite a newer revision');
+  globalThis.fetch = async () => Response.json({ ...risk, risk: 101 });
+  const invalidRisk = await invoke(handlers.updateTicketHandler, { slaDueAt: null }, {
+    ...analyzedPath, auth: { ...auth, role: 'admin' },
+  });
+  assert.equal(invalidRisk.statusCode, 200);
+  assert.equal(decode(invalidRisk).slaDueAt, undefined);
+  assert.equal(decode(invalidRisk).escalationRisk, undefined);
+  globalThis.fetch = async () => {
+    await invoke(handlers.deleteTicketHandler, undefined, { ...analyzedPath, auth: { ...auth, role: 'admin' } });
+    return Response.json(risk);
+  };
+  const deletedDuringScoring = await invoke(handlers.updateTicketHandler, { customerName: 'Updated' }, analyzedPath);
+  assert.equal(deletedDuringScoring.statusCode, 404, 'A concurrent deletion cannot be returned as a saved ticket');
 
   globalThis.fetch = async (url) => url.endsWith('/triage') ? Response.json(triage) : new Response(null, { status: 503 });
   const triageOnly = await createAndRead();

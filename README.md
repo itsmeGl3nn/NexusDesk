@@ -2,6 +2,8 @@
 
 **AI-assisted ticket triage and case management for customer support teams.**
 
+[Try the public demo](https://nexusdesk-ebon.vercel.app/) · [Open the guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets) · [Walk through the lockout case](docs/contact-center-capabilities.md)
+
 New tickets arrive as free text. Support teams have to decide what needs attention first, understand the customer's experience, and find relevant past cases. NexusDesk is an early-stage startup project building one workspace for that work, from the first triage decision through assignment and resolution.
 
 ## What works today
@@ -10,12 +12,15 @@ New tickets arrive as free text. Support teams have to decide what needs attenti
 |---|---|
 | Manage tickets | Create and filter tickets, assign owners, add notes, and record resolutions. |
 | Analyze new tickets | With AI configured, save a suggested priority, category, and sentiment assessment on the ticket. The ticket can still be created when AI is unavailable. |
+| Explain escalation risk | Reassess active tickets on edits using frustration, priority, deadlines, reopened status and customer history. Show the score and reasons to staff. |
 | Retrieve prior resolutions | The optional AI service can look up resolved tickets for the same customer and similar cases within the same tenant. |
 | Oversee support operations | Use agent, supervisor, and administrator roles, review audit history, and track simulated calls. |
 
 ## Product status
 
-NexusDesk is in development and can be explored through a local demo. Live AI evaluation is still pending. Agent-facing reply suggestions and live telephony are planned.
+The [public React build](docs/public-deployment.md) uses synthetic tickets and sample assessments. It needs no login and makes no model calls. Visitors can create and edit tickets, take notes, simulate calls and review the audit history in their own tab. Reset restores the three examples.
+
+The authenticated workspace runs separately. Live AI evaluation is still pending. Agent-facing reply suggestions and live telephony are planned.
 
 For developer setup details, see the [Floci guide](FLOCI.md) and [manual testing checklist](MANUAL_TESTING.md). The [non-serverless migration plan](NON_SERVERLESS_MIGRATION_PLAN.md) describes a deployment alternative.
 

@@ -23,6 +23,7 @@ export const createTicketSchema = z.object({
 
 export const updateTicketSchema = createTicketSchema.partial().extend({
   status: ticketStatusSchema.optional(),
+  slaDueAt: z.iso.datetime({ offset: true }).nullable().optional(),
   resolution: text(10000).optional(),
   assignedTo: text(128).nullable().optional(),
 }).strict().refine((input) => Object.keys(input).length > 0, {

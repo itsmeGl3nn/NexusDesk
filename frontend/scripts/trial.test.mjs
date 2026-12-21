@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { parseHTML } from 'linkedom';
+
+const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>');
+Object.assign(globalThis, { window, document, IS_REACT_ACT_ENVIRONMENT: true });
+const requests = [];
+const unexpected = [];
+for (const store of ['localStorage', 'sessionStorage']) {
+  const forbidden = new Proxy({}, { get(_, name) { unexpected.push(String(name)); throw Error('No browser records'); } });
+  window[store] = globalThis[store] = forbidden;
+}
+const actor = { id: 'd9f06e0c-16d3-458a-a267-6164dea135f4', name: 'Guest', role: 'supervisor' };
+let online = true;
+globalThis.fetch = window.fetch = async (path, options) => {
+  const { method, credentials, headers } = options;
+  assert.equal(credentials, 'same-origin');
+  assert.equal(new Headers(headers).get('x-nexusdesk'), 'workspace');
+  requests.push(method + ' ' + path);
+  if (!online) return Response.json({ message: 'Database is unavailable.' }, { status: 503 });
+  if (path === '/api/workspace' && method === 'POST') return Response.json(actor);
+  if (path.startsWith('/api/tickets?')) return Response.json({ items: [], nextToken: null });
+  throw Error('Unexpected API path');
+};
+
+const frontend = fileURLToPath(new URL('../', import.meta.url));
+const forbidden = inputs => Object.keys(inputs).filter(path => /src\/(services\/|store\/authStore|pages\/LoginPage)/.test(path));
+const standalone = await build({
+  entryPoints: [join(frontend, 'src/main.tsx')],
+  bundle: true, packages: 'external', jsx: 'automatic', metafile: true, write: false,
+  loader: { '.css': 'empty', '.png': 'empty' },
+  define: { 'import.meta.env.VITE_PUBLIC_TRIAL_ONLY': '"true"', 'import.meta.env.VITE_API_URL': '""' },
+});
+assert.deepEqual(forbidden(standalone.metafile.inputs), [], 'Exclude the AWS session and client modules');
+
+const directory = await mkdtemp(join(frontend, 'node_modules', '.trial-'));
+try {
+  const outfile = join(directory, 'trial.cjs');
+  const { metafile } = await build({
+    stdin: {
+      contents: `
+        import { createRoot } from 'react-dom/client';
+        import { MemoryRouter } from 'react-router-dom';
+        import TrialApp from './src/trial/TrialApp';
+        export { openWorkspace } from './src/trial/createTrial';
+        export { act } from 'react';
+        const root = createRoot(document.getElementById('root'));
+        export const render = () => root.render(
+          <MemoryRouter basename="/try" initialEntries={['/try/tickets']}><TrialApp /></MemoryRouter>
+        );
+        export const unmount = () => root.unmount();
+      `,
+      resolveDir: frontend,
+      loader: 'tsx',
+    },
+    outfile, bundle: true, platform: 'node', packages: 'external', jsx: 'automatic', metafile: true,
+  });
+  // The guest component tree must never import the authenticated store or HTTP services.
+  assert.deepEqual(forbidden(metafile.inputs), []);
+  const { act, render, unmount, openWorkspace } = createRequire(import.meta.url)(outfile);
+  await act(async () => { render(); });
+  assert.match(document.body.textContent, /No tickets/i);
+  assert.match(document.body.textContent, /Supabase/);
+  assert.doesNotMatch(document.body.textContent, /sample|Maya Chen|sign in|log in|in this tab/i);
+  assert.deepEqual(requests, ['POST /api/workspace', 'GET /api/tickets?limit=25']);
+  for (const path of ['/', '/try/tickets', '/try/calls', '/try/audit']) {
+    assert.ok(document.querySelector(`a[href="${path}"]`), path);
+  }
+  online = false;
+  await assert.rejects(openWorkspace(), /Database is unavailable/);
+  await act(async () => {
+    window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
+  });
+  assert.match(document.body.textContent, /Database is unavailable/);
+  assert.doesNotMatch(document.body.textContent, /No tickets|Maya Chen/);
+  await act(unmount);
+  assert.deepEqual(unexpected, []);
+  console.log('PASS same-origin guest API, empty queue, reload, outage and browser storage isolation');
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}

@@ -28,7 +28,7 @@ async function handleTicketRequest(action: () => Promise<APIGatewayProxyResult>)
     if (error instanceof ValidationError) return errorResponse(400, error.message);
     if (error instanceof ticketService.TicketNotFoundError) return errorResponse(404, error.message);
     if (error instanceof ticketService.TicketConflictError) return errorResponse(409, error.message);
-    if (error instanceof ticketService.AssignmentPermissionError) return errorResponse(403, error.message);
+    if (error instanceof ticketService.TicketPermissionError) return errorResponse(403, error.message);
     if (error instanceof Error && error.message.startsWith("Invalid ticket status transition")) {
       return errorResponse(409, error.message);
     }

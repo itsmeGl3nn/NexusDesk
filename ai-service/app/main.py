@@ -3,13 +3,14 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.dependencies import require_service_access
-from app.routers import chat, context, embeddings, sentiment, suggest, triage
+from app.routers import chat, context, embeddings, escalation, sentiment, suggest, triage
 from app.services.openai_service import AIUnavailable
 
 app = FastAPI(title="AI Service")
 
 for name, module in [("triage", triage), ("sentiment", sentiment), ("suggest", suggest),
-                     ("chat", chat), ("embeddings", embeddings), ("context", context)]:
+                     ("chat", chat), ("embeddings", embeddings), ("context", context),
+                     ("escalation", escalation)]:
     app.include_router(module.router, prefix="/ai", tags=[name], dependencies=[Depends(require_service_access)])
 
 

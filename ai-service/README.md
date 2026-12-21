@@ -47,6 +47,7 @@ All `/ai/*` routes require the internal token and enabled/configured AI. `/healt
 | `POST /ai/chat` | `{ "message": "..." }` | `{ "reply": "..." }`; general assistance without private retrieval |
 | `POST /ai/triage` | `TicketContext` | priority, category, reason |
 | `POST /ai/sentiment` | `TicketContext` | sentiment, frustration score 0–100, reason |
+| `POST /ai/escalation-risk` | Ticket context, active status, optional priority, current and previous frustration scores, and timezone-aware SLA deadline | Risk score 0–100 and evidence used |
 | `POST /ai/suggest` | `{ "ticket": TicketContext }` | draft reply, insufficient-evidence flag, source ticket IDs |
 | `POST /ai/customer-context` | `{ "ticket": TicketContext }` | customer history and similar resolutions |
 | `POST /ai/suggest/context` | Same as customer context | Existing compatibility route |
@@ -58,6 +59,10 @@ All `/ai/*` routes require the internal token and enabled/configured AI. `/healt
 ## Connect tickets to the AI service
 
 After the creation transaction commits, the backend calls triage and sentiment in parallel. It waits up to five seconds for each response and saves valid results in a second audited transaction. Triage adds `priority`, `category`, and `triageReason`. Sentiment adds `sentiment`, `sentimentScore` (frustration or urgency, 0–100), and `sentimentReason`. Each endpoint can succeed independently. A newer ticket revision takes precedence over late analysis. Creation still returns HTTP 201 when AI is disabled, unreachable, or its results cannot be saved.
+
+Editing an active ticket triggers escalation scoring after the update commits. Subject, description, or customer changes also refresh sentiment. A customer change starts a new trend. Supervisors and admins can set or clear the SLA deadline. The ticket panel shows the last assessment and flags scores above 80. An unsuccessful assessment leaves the edit saved and the risk score absent. Resolved and closed tickets have no active risk score.
+
+The initial score is a rules-based estimate. It combines frustration, its change since the previous measurement, priority, reopening, a deadline within four hours or overdue, and a matching subject in up to five retrieved resolutions for this customer and tenant. History retrieval uses embeddings. The score is recalculated on active ticket updates. Scheduled rescoring and live calibration are pending.
 
 The same client indexes tickets when they transition to resolved. With either connection setting blank, it skips both analysis and indexing. Configure both process variables before deploying:
 

@@ -1,17 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Phone, PhoneOff, Headphones } from 'lucide-react';
-import { useTicketStore } from '../../store/ticketStore';
-import { useAuthStore } from '../../store/authStore';
-import * as callService from '../../services/callService';
+import { useWorkspace, useWorkspaceTickets } from '../../workspace';
 import type { Call } from '../../types/call';
 
 export default function CallCenterWidget() {
-  const ticketId = useTicketStore((s) => s.selectedTicketId);
+  const { selectedTicketId, tickets } = useWorkspaceTickets();
+  const ticketId = tickets.find(ticket => ticket.ticketId === selectedTicketId)?.ticketId;
   return ticketId ? <CallPanel key={ticketId} ticketId={ticketId} /> : <p className="p-3 text-sm text-gray-500">Select a ticket to simulate a call.</p>;
 }
 
 function CallPanel({ ticketId }: { ticketId: string }) {
-  const user = useAuthStore((s) => s.user);
+  const { user, calls: callService } = useWorkspace();
   const [calls, setCalls] = useState<Call[]>([]);
   const [nextToken, setNextToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,7 +26,7 @@ function CallPanel({ ticketId }: { ticketId: string }) {
     }).catch((err) => { if (current) setError(err instanceof Error ? err.message : 'Cannot load calls.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [ticketId]);
+  }, [callService, ticketId]);
 
   useEffect(() => {
     if (!activeCall) return;

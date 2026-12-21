@@ -8,6 +8,9 @@ export interface Ticket {
   description: string;
   resolution?: string;
   status: TicketStatus;
+  escalationRisk?: number;
+  escalationReason?: string;
+  slaDueAt?: string;
   createdAt: string;
   updatedAt: string;
   assignedTo?: string;
@@ -29,6 +32,7 @@ export interface UpdateTicketInput {
   resolution?: string;
   status?: TicketStatus;
   assignedTo?: string | null;
+  slaDueAt?: string | null;
 }
 
 export interface TicketFilters { status?: TicketStatus; assignedTo?: string; }

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { Role } from "../../core/auth/roles";
+import { hasRole, type Role } from "../../core/auth/roles";
 import { logger } from "../../utils/logger";
 import { auditPut } from "../log/log.service";
 import * as repo from "./ticket.repository";
 import { TicketStatus, assertTransition } from "./ticket.status";
 import { ValidationError } from "./ticket.schema";
 import type { Ticket, CreateTicketInput, ListTicketsInput, TicketPage, UpdateTicketInput } from "./ticket.types";
-import { analyzeCreatedTicket, indexResolvedTicket } from "./ticket.ai";
+import { analyzeCreatedTicket, analyzeUpdatedTicket, indexResolvedTicket } from "./ticket.ai";
 
 export { TicketConflictError } from "./ticket.repository";
 
@@ -17,7 +17,9 @@ export class TicketNotFoundError extends Error {
   }
 }
 
-export class AssignmentPermissionError extends Error {
+export class TicketPermissionError extends Error {}
+
+export class AssignmentPermissionError extends TicketPermissionError {
   constructor() {
     super("Agents can only assign tickets to themselves or unassign their own tickets");
     this.name = "AssignmentPermissionError";
@@ -52,8 +54,13 @@ export async function createTicket(tenantId: string, input: CreateTicketInput, a
     tenantId, actorId, action: "ticket.created", entityType: "ticket", entityId: ticketId,
     details: { status: ticket.status, assignedTo: ticket.assignedTo ?? null },
   }));
+  return await saveAnalysis(ticket, () => analyzeCreatedTicket(ticket)) ?? ticket;
+}
+
+async function saveAnalysis(ticket: Ticket, analyze: () => Promise<Partial<Ticket>>): Promise<Ticket | undefined> {
+  const { tenantId, ticketId } = ticket;
   try {
-    const analysis = await analyzeCreatedTicket(ticket);
+    const analysis = await analyze();
     if (Object.keys(analysis).length === 0) return ticket;
     const enriched = { ...ticket, ...analysis, updatedAt: nextUpdatedAt(ticket.updatedAt) };
     await repo.putTicket(enriched, auditPut({
@@ -61,7 +68,15 @@ export async function createTicket(tenantId: string, input: CreateTicketInput, a
       details: { fields: Object.keys(analysis) },
     }), ticket.updatedAt);
     return enriched;
-  } catch {
+  } catch (error) {
+    if (error instanceof repo.TicketConflictError) {
+      try {
+        return await repo.getTicket(tenantId, ticketId);
+      } catch {
+        logger.warn("Could not reload ticket after concurrent edit", { tenantId, ticketId });
+        return ticket;
+      }
+    }
     logger.warn("Failed to save ticket AI analysis", { tenantId, ticketId });
     return ticket;
   }
@@ -84,14 +99,30 @@ export async function updateTicket(tenantId: string, ticketId: string, input: Up
   if (!current) throw new TicketNotFoundError();
   await validateAssignment(tenantId, input.assignedTo, actorId, role, current.assignedTo);
   if (input.status !== undefined) assertTransition(current.status, input.status);
-  const { assignedTo, ...fields } = input;
+  if (input.slaDueAt !== undefined && !hasRole(role, "supervisor")) {
+    throw new TicketPermissionError("Only supervisors and admins can change the SLA deadline");
+  }
+  const { assignedTo, slaDueAt, ...fields } = input;
   const ticket: Ticket = {
     ...current,
     ...fields,
     updatedAt: nextUpdatedAt(current.updatedAt),
   };
+  if (slaDueAt === null) delete ticket.slaDueAt;
+  else if (slaDueAt !== undefined) ticket.slaDueAt = slaDueAt;
   if (assignedTo === null) delete ticket.assignedTo;
   else if (assignedTo !== undefined) ticket.assignedTo = assignedTo;
+
+  const customerChanged = current.customerEmail.trim().toLowerCase() !== ticket.customerEmail.trim().toLowerCase();
+  const refreshSentiment = customerChanged || current.subject !== ticket.subject || current.description !== ticket.description;
+  if (refreshSentiment) {
+    delete ticket.sentiment;
+    delete ticket.sentimentScore;
+    delete ticket.sentimentReason;
+    delete ticket.previousSentimentScore;
+  }
+  delete ticket.escalationRisk;
+  delete ticket.escalationReason;
 
   await repo.putTicket(ticket, auditPut({
     tenantId, actorId, action: "ticket.updated", entityType: "ticket", entityId: ticketId,
@@ -105,7 +136,11 @@ export async function updateTicket(tenantId: string, ticketId: string, input: Up
       logger.error("Failed to index resolved ticket", { tenantId, ticketId, error });
     }
   }
-  return ticket;
+  if (ticket.status === TicketStatus.RESOLVED || ticket.status === TicketStatus.CLOSED) return ticket;
+  const lastScore = customerChanged ? undefined : current.sentimentScore;
+  const saved = await saveAnalysis(ticket, () => analyzeUpdatedTicket(ticket, refreshSentiment, lastScore));
+  if (!saved) throw new TicketNotFoundError();
+  return saved;
 }
 
 export async function deleteTicket(tenantId: string, ticketId: string, actorId: string): Promise<void> {

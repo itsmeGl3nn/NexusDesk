@@ -1,0 +1,48 @@
+project_id = "nexusdesk_demo"
+
+[api]
+port = 55421
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 55422
+shadow_port = 55420
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://127.0.0.1:5173"
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enabled = true
+
+[auth.sms]
+enabled = false
+
+[analytics]
+enabled = false
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+# The same-origin API verifies an opaque HttpOnly session on each operation.
+# Do not require a separate Supabase user JWT for the no-login workspace.
+[functions.nexusdesk]
+verify_jwt = false

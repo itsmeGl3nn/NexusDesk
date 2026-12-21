@@ -11,6 +11,8 @@ import type { AuthenticatedEvent } from "../../core/auth/authorize";
 import { docClient } from "../../services/dynamodb";
 import { config } from "../../utils/config";
 import type { Log, Note } from "../../types/log";
+import { noteCreateSchema } from "../activity.schema";
+export { noteCreateSchema, noteUpdateSchema } from "../activity.schema";
 
 export type Actor = Pick<AuthenticatedEvent["auth"], "tenantId" | "sub" | "role">;
 export interface AuditInput {
@@ -154,12 +156,6 @@ async function getNote(tenantId: string, noteId: string): Promise<Note> {
   if (!result.Item) throw new ResourceError(404, "Note not found");
   return result.Item as Note;
 }
-
-export const noteCreateSchema = z.object({
-  ticketId: z.string().trim().min(1).max(128),
-  content: z.string().trim().min(1).max(5000),
-}).strict();
-export const noteUpdateSchema = noteCreateSchema.pick({ content: true });
 
 export async function createNote(actor: Actor, input: z.infer<typeof noteCreateSchema>): Promise<Note> {
   // Read first for a useful 404; the transaction protects against later ticket deletion.

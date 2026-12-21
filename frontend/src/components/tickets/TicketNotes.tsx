@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import * as service from '../../services/logService';
-import { useAuthStore } from '../../store/authStore';
+import { useWorkspace } from '../../workspace';
 import type { Note } from '../../types/log';
 
 export default function TicketNotes({ ticketId }: { ticketId: string }) {
-  const user = useAuthStore((s) => s.user);
+  const { user, logs: service } = useWorkspace();
   const [notes, setNotes] = useState<Note[]>([]);
   const [nextToken, setNextToken] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -19,7 +18,7 @@ export default function TicketNotes({ ticketId }: { ticketId: string }) {
     }).catch((err) => { if (current) setError(err instanceof Error ? err.message : 'Cannot load notes.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [ticketId]);
+  }, [service, ticketId]);
   const load = async (more = false) => {
     setBusy(true); setError('');
     try {

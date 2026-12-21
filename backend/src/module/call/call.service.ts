@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { z } from "zod";
 import { docClient } from "../../services/dynamodb";
 import { config } from "../../utils/config";
 import type { Call } from "../../types/call";
 import { auditPut, listRecords, requireOwner, ResourceError, ticketExists, transact,
   type Actor, type ListQuery } from "../log/log.service";
 
-export const startCallSchema = z.object({ ticketId: z.string().trim().min(1).max(128) }).strict();
-export const updateCallSchema = z.object({ status: z.literal("ended") }).strict();
+export { startCallSchema, updateCallSchema } from "../activity.schema";
 
 export async function startCall(actor: Actor, ticketId: string): Promise<Call> {
   const result = await docClient.send(new GetCommand({

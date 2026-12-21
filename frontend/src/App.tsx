@@ -1,15 +1,17 @@
-import { useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { SESSION_EXPIRED, SESSION_KEY } from './services/session'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import LoginPage from './pages/LoginPage'
-import DashboardPage from './pages/DashboardPage'
-import TicketsPage from './pages/TicketsPage'
-import ContactPage from './pages/ContactPage'
-import DashboardLayout from './components/layout/DashboardLayout'
+import LandingPage from './pages/LandingPage'
 import ProtectedRoute from './components/ProtectedRoute'
-import CallsPage from './pages/CallsPage'
-import AuditPage from './pages/AuditPage'
 import { useAuthStore } from './store/authStore'
+
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const DashboardLayout = lazy(() => import('./components/layout/DashboardLayout'))
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const TicketsPage = lazy(() => import('./pages/TicketsPage'))
+const ContactPage = lazy(() => import('./pages/ContactPage'))
+const CallsPage = lazy(() => import('./pages/CallsPage'))
+const AuditPage = lazy(() => import('./pages/AuditPage'))
 
 function App() {
   const { isAuthenticated, user, expiresAt, logout, syncSession } = useAuthStore();
@@ -30,6 +32,7 @@ function App() {
   }, [expiresAt, logout, syncSession]);
   return (
     <Routes>
+      <Route path="/" element={<LandingPage signedIn={isAuthenticated} />} />
       <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
       <Route element={<ProtectedRoute><DashboardLayout key={user?.id} /></ProtectedRoute>}>
         <Route path="/dashboard" element={<DashboardPage />} />

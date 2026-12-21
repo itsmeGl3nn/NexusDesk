@@ -11,11 +11,13 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node scripts/auth.test.mjs"
+    "test": "node scripts/auth.test.mjs && node scripts/landing.test.mjs && node scripts/trial.test.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@mui/material": "^7.3.9",
     "@tailwindcss/vite": "^4.2.2",
     "axios": "^1.20.0",
@@ -33,10 +35,13 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.4.20",
+    "esbuild": "^0.25.12",
     "eslint": "^9.0.0",
     "eslint-plugin-react-hooks": "^5.0.0",
     "eslint-plugin-react-refresh": "^0.4.0",
     "globals": "^15.0.0",
+    "linkedom": "^0.18.15",
+    "playwright-core": "1.66.0",
     "postcss": "^8.4.40",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.4.0",

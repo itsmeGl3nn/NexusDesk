@@ -1,7 +1,7 @@
 export interface Call {
   callId: string;
   ticketId: string;
-  tenantId: string;
+  tenantId?: string;
   agentId: string;
   customerName: string;
   customerEmail: string;

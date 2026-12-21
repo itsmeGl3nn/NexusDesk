@@ -16,6 +16,10 @@ export interface Ticket {
     sentiment?: SentimentResult["sentiment"];
     sentimentScore?: number;
     sentimentReason?: string;
+    previousSentimentScore?: number;
+    escalationRisk?: number;
+    escalationReason?: string;
+    slaDueAt?: string;
     resolution?: string;
     assignedTo?: string;
     status: TicketStatus;
@@ -39,6 +43,7 @@ export interface UpdateTicketInput {
     resolution?: string;
     status?: TicketStatus;
     assignedTo?: string | null;
+    slaDueAt?: string | null;
 }
 
 export interface ListTicketsInput {

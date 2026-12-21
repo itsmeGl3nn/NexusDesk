@@ -1,0 +1,127 @@
+name: Public guest frontend
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-frontend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+      - name: Build and exercise the guest-only release in Chrome
+        id: build
+        run: |
+          project=$(node frontend/scripts/build-public.mjs)
+          node frontend/scripts/verify-public.mjs "$project"
+          echo "output=$project/.vercel/output" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: public-frontend
+          path: ${{ steps.build.outputs.output }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_PUBLIC_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: nexusdesk-public
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PUBLIC_PROJECT_ID }}
+      PUBLIC_URL: ${{ vars.VERCEL_PUBLIC_URL }}
+      VERCEL_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-frontend
+          path: tmp/site/.vercel/output
+      - name: Install the release CLI and browser driver
+        run: |
+          npm install --global vercel@68.3.0
+          npm ci --prefix frontend --ignore-scripts
+      - name: Stage the verified files and promote only the current main revision
+        id: stage
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_TOKEN:?Missing Vercel token}" "${VERCEL_ORG_ID:?Missing team ID}" "${PUBLIC_URL:?Missing public URL}"
+          latest() { gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha; }
+          live() {
+            curl --fail --silent --show-error --max-time 15 \
+              -H "Authorization: Bearer $VERCEL_TOKEN" \
+              "https://api.vercel.com/v13/deployments/${PUBLIC_URL#https://}?teamId=$VERCEL_ORG_ID" |
+              jq -er --arg project "$VERCEL_PROJECT_ID" \
+                'select(.projectId == $project and .readyState == "READY" and .target == "production") | .id'
+          }
+          head_sha=$(latest)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then echo 'Superseded before staging'; exit 0; fi
+          previous=$(live)
+          candidate=$(vercel deploy --cwd tmp/site --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN" --json |
+            jq -er '.deployment | select(.readyState == "READY") | .id')
+          echo "Revision $GITHUB_SHA, prior $previous, staged $candidate" >> "$GITHUB_STEP_SUMMARY"
+          head_sha=$(latest)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then echo 'Superseded during staging'; exit 0; fi
+          current=$(live)
+          [[ "$current" == "$previous" ]] || { echo 'Production changed during staging'; exit 1; }
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          vercel promote "$candidate" --timeout 2m --yes --token "$VERCEL_TOKEN"
+          for attempt in {1..12}; do
+            if [[ "$(live)" == "$candidate" ]]; then
+              echo "Confirmed $candidate on the public domain" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Waiting for the public domain ($attempt/12)"
+            sleep 5
+          done
+          echo 'The public domain did not switch to the candidate'
+          exit 1
+      - name: Verify public navigation and guest operations
+        if: steps.stage.outputs.candidate != ''
+        timeout-minutes: 3
+        run: node frontend/scripts/verify-public.mjs "$PUBLIC_URL"
+      - name: Restore the previous frontend if this release acquired the domain
+        if: failure() && steps.stage.outputs.candidate != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIOUS: ${{ steps.stage.outputs.previous }}
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+        run: |
+          current=$(vercel inspect "$PUBLIC_URL" --json --token "$VERCEL_TOKEN" | jq -er .id)
+          if [[ "$current" == "$CANDIDATE" && "$current" != "$PREVIOUS" ]]; then
+            vercel rollback "$PREVIOUS" --yes --token "$VERCEL_TOKEN"
+            restored=$(vercel inspect "$PUBLIC_URL" --json --token "$VERCEL_TOKEN" | jq -er .id)
+            [[ "$restored" == "$PREVIOUS" ]]
+            echo "Restored $PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
+          fi
