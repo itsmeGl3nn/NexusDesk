@@ -33,7 +33,7 @@ Keep `backend/src/module` as the source of ticket, call, note and role rules. Pu
 
 ### Task 1. Isolated Postgres schema
 
-**Files:** Create `supabase/config.toml`, `supabase/migrations/20261220000100_demo.sql` and `supabase/tests/database/demo.test.sql`.
+**Files:** Create `supabase/config.toml`, `supabase/migrations/20261221080529_nexusdesk_core.sql` and `supabase/tests/database/demo.test.sql`.
 
 **Interfaces:** An unexposed `nexus` schema with tenants, profiles, tickets, notes, calls, audit, revoked sessions, rate buckets and resolution vectors. Each tenant-owned object uses `(tenant_id, id)`. Profiles bind a unique Auth subject. Define restricted roles `nexus_api` and `nexus_ai` without passwords in source. Use `vector(1536)`, versioned by resolution revision, model and document version.
 

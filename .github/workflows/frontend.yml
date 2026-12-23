@@ -1,4 +1,4 @@
-name: Public guest frontend
+name: NexusDesk guest workspace
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,13 +24,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - run: npm ci --prefix backend
+      - run: npm --prefix backend run typecheck
+      - run: npm --prefix backend test
+      - run: npm --prefix backend run build
+      - run: npm --prefix backend run build:edge
       - run: npm ci --prefix frontend
+      - run: npm --prefix frontend run lint
       - run: npm --prefix frontend test
       - run: npm --prefix frontend run build
-      - name: Build and exercise the guest-only release in Chrome
+      - name: Test the database, HTTP API and guest release in Chrome
         id: build
+        env:
+          SUPABASE_TELEMETRY_DISABLED: '1'
         run: |
+          npx --yes supabase@3.7.0 start > /dev/null
+          npx --yes supabase@3.7.0 test db
+          NEXUS_TEST_DATABASE_URL=$(npx --yes supabase@3.7.0 status --output json | jq -er '.DB_URL')
+          export NEXUS_TEST_DATABASE_URL
+          npm --prefix backend run test:guest
           project=$(node frontend/scripts/build-public.mjs)
           node frontend/scripts/verify-public.mjs "$project"
           echo "output=$project/.vercel/output" >> "$GITHUB_OUTPUT"
@@ -107,7 +122,7 @@ jobs:
           done
           echo 'The public domain did not switch to the candidate'
           exit 1
-      - name: Verify public navigation and guest operations
+      - name: Check the live API and empty sessions without writing test tickets
         if: steps.stage.outputs.candidate != ''
         timeout-minutes: 3
         run: node frontend/scripts/verify-public.mjs "$PUBLIC_URL"
