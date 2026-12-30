@@ -19,7 +19,7 @@ export async function localGuestApi() {
     const outfile = join(dir, 'api.cjs');
     await build({ entryPoints: [join(root, 'src/demo/router.ts')], outfile, bundle: true, platform: 'node', packages: 'external' });
     const { createApi } = createRequire(import.meta.url)(outfile);
-    return { create: origin => createApi(sql, origin), close: () => sql.end() };
+    return { create: (origin, showcase) => createApi(sql, origin, showcase), close: () => sql.end() };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

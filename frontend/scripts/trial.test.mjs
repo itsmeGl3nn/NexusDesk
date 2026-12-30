@@ -17,6 +17,8 @@ for (const store of ['localStorage', 'sessionStorage']) {
 }
 const actor = { id: 'd9f06e0c-16d3-458a-a267-6164dea135f4', name: 'Guest', role: 'supervisor' };
 let online = true;
+let reply;
+const submissions = [];
 globalThis.fetch = window.fetch = async (path, options) => {
   const { method, credentials, headers } = options;
   assert.equal(credentials, 'same-origin');
@@ -25,6 +27,10 @@ globalThis.fetch = window.fetch = async (path, options) => {
   if (!online) return Response.json({ message: 'Database is unavailable.' }, { status: 503 });
   if (path === '/api/workspace' && method === 'POST') return Response.json(actor);
   if (path.startsWith('/api/tickets?')) return Response.json({ items: [], nextToken: null });
+  if (path === '/api/showcase' && method === 'POST') {
+    submissions.push(JSON.parse(options.body));
+    return new Promise(resolve => { reply = data => resolve(Response.json(data)); });
+  }
   throw Error('Unexpected API path');
 };
 
@@ -51,9 +57,11 @@ try {
         import { createRoot } from 'react-dom/client';
         import { MemoryRouter } from 'react-router-dom';
         import TrialApp from './src/trial/TrialApp';
+        import Showcase from './src/trial/Showcase';
         export { openWorkspace } from './src/trial/createTrial';
         export { act } from 'react';
         const root = createRoot(document.getElementById('root'));
+        export const demo = () => root.render(<Showcase />);
         export const render = () => root.render(
           <MemoryRouter basename="/try" initialEntries={['/try/tickets']}><TrialApp /></MemoryRouter>
         );
@@ -66,13 +74,13 @@ try {
   });
   // The guest component tree must never import the authenticated store or HTTP services.
   assert.deepEqual(forbidden(metafile.inputs), []);
-  const { act, render, unmount, openWorkspace } = createRequire(import.meta.url)(outfile);
+  const { act, render, unmount, openWorkspace, demo } = createRequire(import.meta.url)(outfile);
   await act(async () => { render(); });
   assert.match(document.body.textContent, /No tickets/i);
   assert.match(document.body.textContent, /Supabase/);
-  assert.doesNotMatch(document.body.textContent, /sample|Maya Chen|sign in|log in|in this tab/i);
+  assert.doesNotMatch(document.body.textContent, /E4021|Maya Chen|sign in|log in|in this tab/i);
   assert.deepEqual(requests, ['POST /api/workspace', 'GET /api/tickets?limit=25']);
-  for (const path of ['/', '/try/tickets', '/try/calls', '/try/audit']) {
+  for (const path of ['/', '/try/tickets', '/try/calls', '/try/audit', '/try/showcase']) {
     assert.ok(document.querySelector(`a[href="${path}"]`), path);
   }
   online = false;
@@ -82,6 +90,38 @@ try {
   });
   assert.match(document.body.textContent, /Database is unavailable/);
   assert.doesNotMatch(document.body.textContent, /No tickets|Maya Chen/);
+  online = true;
+  await act(async () => { demo(); });
+  const click = async name => act(async () => {
+    const target = [...document.querySelectorAll('button')].find(b => b.textContent.includes(name));
+    assert.ok(target,name);
+    target.click();
+  });
+  assert.equal(submissions.length,0);
+  const action = 'Show suggested reply';
+  await click(action);
+  assert.ok([...document.querySelectorAll('button')].some(b => b.disabled && b.textContent.includes('Checking')));
+  await click('Checking past fixes');
+  assert.deepEqual(submissions,[{caseId:'payment'}]);
+  await click('I changed phones');
+  await act(async () => reply({caseId:'payment',mode:'live',reply:'old draft',sourceIds:[],sources:[]}));
+  assert.doesNotMatch(document.body.textContent,/old draft/);
+  assert.equal(submissions.length,1);
+  for (const [mode,label] of [['live','Generated now'],['cached','Saved AI draft'],['example','Prewritten example']]) {
+    await click(action);
+    assert.deepEqual(submissions.at(-1),{caseId:'signin'});
+    await act(async () => reply({caseId:'signin',mode,reply:'Use your recovery code.',sourceIds:['fix-04'],
+      sources:[{id:'fix-04',subject:'Phone',body:'Use recovery',reason:'Similar meaning'}]}));
+    assert.ok(document.body.textContent.includes(label));
+    assert.ok(document.querySelector('a[href="#fix-04"]'));
+    assert.ok(document.getElementById('fix-04'));
+  }
+  await click('bicycle parking');
+  await click(action);
+  await act(async () => reply({caseId:'unknown',mode:'insufficient',reply:null,sourceIds:[],sources:[]}));
+  assert.match(document.body.textContent,/Insufficient evidence/);
+  assert.doesNotMatch(document.body.textContent,/Use your recovery code|Send reply/);
+  assert.equal(document.querySelectorAll('input, textarea').length,0);
   await act(unmount);
   assert.deepEqual(unexpected, []);
   console.log('PASS same-origin guest API, empty queue, reload, outage and browser storage isolation');

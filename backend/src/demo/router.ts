@@ -6,6 +6,7 @@ import { ticketIdSchema } from '../module/ticket/ticket.schema';
 import { HttpError, list, openGuest, reserve } from './db';
 import { createTicket, ticketById } from './tickets';
 import { changeNote, createNote, endCall, startCall } from './activity';
+import { runShowcase, type ShowcaseOptions } from './showcase';
 
 const cookieName = '__Host-nexusdesk';
 const cookieFlags = '; Path=/; Secure; HttpOnly; SameSite=Strict';
@@ -53,7 +54,7 @@ async function readBody(request: Request) {
 
 // The same Fetch handler serves local integration tests and Supabase Edge.
 // No public request can choose a tenant, role, database or model provider.
-export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-ebon.vercel.app') {
+export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-ebon.vercel.app', showcase: ShowcaseOptions = {}) {
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
@@ -72,6 +73,18 @@ export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-
       if (!ping && !start && !token) throw new HttpError(401, 'Open a workspace first. Allow cookies to save changes.');
       const body = await readBody(request);
       if (start) z.strictObject({}).parse(body);
+      if (method === 'POST' && path === '/showcase' && token) {
+        if (url.search) throw new HttpError(400, 'Select one sample case.');
+        const { caseId } = z.strictObject({caseId: z.enum(['payment', 'signin', 'unknown'])}).parse(body);
+        // Authenticate before reading shared results. Never hold a guest
+        // transaction open across provider I/O or pass its contents to AI.
+        await pool.begin(async tx => {
+          await tx`set local role nexus_guest`;
+          await tx`set local statement_timeout = '5s'`;
+          await openGuest(tx, token, false);
+        });
+        return json(await runShowcase(pool, caseId, showcase));
+      }
       return await pool.begin(async tx => {
         await tx`set local role nexus_guest`;
         await tx`set local statement_timeout = '5s'`;

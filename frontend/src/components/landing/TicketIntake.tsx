@@ -62,9 +62,11 @@ export default function TicketIntake({ signedIn }: { signedIn: boolean }) {
         <div className="analysis" id="ai">
           <div className="evidence-title">
             <h2><Sparkles aria-hidden="true" size={20} /> AI assistance</h2>
-            {!signedIn && <span>Off</span>}
+            {!signedIn && <span>Samples only</span>}
           </div>
-          <p className="detail">{signedIn ? 'Available when your team enables AI.' : 'Explore the capabilities below. No model runs in the guest workspace.'}</p>
+          <p className="detail">{signedIn ? 'Available when your team enables AI.' : <>
+            Your tickets stay out of the AI demo. <a href="/try/showcase" className="font-semibold underline underline-offset-4">Try a sample case</a>
+          </>}</p>
           {capabilities.map(([label, copy], index) => (
             <div key={label} className="insight">
               <button type="button" aria-expanded={index === selected} aria-controls={'feature-' + index}

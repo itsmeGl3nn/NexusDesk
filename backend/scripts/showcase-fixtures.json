@@ -1,0 +1,27 @@
+{
+  "fixes": {
+    "fix-02": ["Card payment failed with E40210", "Enable international purchases with the issuer before checkout."],
+    "fix-06": ["Duplicate receipt emails", "Disable duplicate notifications under billing preferences."],
+    "fix-07": ["Password reset link expired", "Request a fresh link and use only the newest email."],
+    "fix-08": ["Invoice PDF missing", "Download the issued invoice from billing history."],
+    "fix-09": ["Export stalled with R712", "Split the report into smaller date ranges."],
+    "fix-10": ["Export failed with R7120", "Ask the workspace owner for report permissions."],
+    "fix-11": ["Cannot hear callers", "Select the headset as the browser audio output."],
+    "fix-12": ["Caller cannot hear me", "Allow microphone access and check the input device."],
+    "fix-13": ["Unexpected sign-in alert", "Revoke unknown sessions and reset the account password."],
+    "fix-14": ["Wrong appointment time", "Update the account time zone and resync the calendar."],
+    "fix-15": ["Change payment card", "Add a new payment method and mark it as default."],
+    "fix-16": ["Reset notification preferences", "Turn on email notifications in the profile."]
+  },
+  "queries": {
+    "export": ["R712", "My report will not download.", ["fix-09"]],
+    "permissions": ["R7120", "The export fails again.", ["fix-10"]],
+    "foreign": ["E40210", "Card declined at checkout abroad.", ["fix-02"]],
+    "audio": ["Silence on the line", "I get no sound from the customer.", ["fix-11"]],
+    "mic": ["My voice is missing", "The person at the other end gets silence.", ["fix-12"]],
+    "invoice": ["Receipt for accounting", "Where is the PDF for last month's bill?", ["fix-08"]],
+    "expired": ["Cannot reset password", "The link in my email is too old.", ["fix-07"]],
+    "calendar": ["Meetings are an hour late", "My schedule changed after traveling.", ["fix-14"]],
+    "lunch": ["Cafeteria", "What is on the lunch menu?", []]
+  }
+}

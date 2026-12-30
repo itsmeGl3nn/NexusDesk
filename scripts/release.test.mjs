@@ -4,6 +4,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { checkCandidate, checkHistory } from './verify-release.mjs';
 
+test('the local guest preview has both installs and a test database before Chrome starts', () => {
+  const [verify] = readFileSync('.github/workflows/frontend.yml', 'utf8').split('\n  publish:');
+  const preview = verify.indexOf('node frontend/scripts/verify-public.mjs "$project"');
+  assert.ok(preview >= 0, 'Missing local guest preview check');
+  // preview-guest imports backend/scripts/local-guest.mjs, which resolves
+  // esbuild and postgres from backend/node_modules, even on a frontend build.
+  const setup = verify.slice(0, preview);
+  assert.match(setup, /- run: npm ci --prefix backend\s/);
+  assert.match(setup, /- run: npm ci --prefix frontend\s/);
+  assert.match(setup, /export NEXUS_TEST_DATABASE_URL\s/);
+  assert.match(setup, /export NEXUS_TEST_DATABASE_URL[\s\S]+showcase-data\.mjs seed --mock[\s\S]+showcase\.test\.mjs/);
+  assert.doesNotMatch(setup, /SHOWCASE_OPENAI_KEY|seed --live/);
+});
+
 test('only a verified push can release the guest build', () => {
   assert.equal(JSON.parse(readFileSync('vercel.json')).git.deploymentEnabled, false);
   const yaml = readFileSync('.github/workflows/frontend.yml', 'utf8');
@@ -34,10 +48,11 @@ test('only the reviewed upgrade is allowed and must finish before Edge deploys',
 test('the staged site must serve the tested files and a matching, AI-off backend', async () => {
   const revision = 'a'.repeat(40);
   const files = new Map([['/index.html', Buffer.from('home')], ['/assets/main.js', Buffer.from('app')]]);
-  const get = async (path, headers) => {
+  const get = async (path, headers, options) => {
     if (path === '/api/ping') return Response.json({ status: 'ok', database: 'supabase', aiEnabled: false },
       { headers: { 'x-nexusdesk-revision': revision } });
-    if (path === '/api/tickets') {
+    if (path === '/api/tickets' || path === '/api/showcase') {
+      if (path === '/api/showcase') assert.deepEqual(options, {method:'POST', body:'{}'});
       assert.equal(headers['x-nexusdesk'], 'workspace');
       return Response.json({ message: 'Open a workspace first.' }, { status: 401 });
     }
@@ -48,12 +63,14 @@ test('the staged site must serve the tested files and a matching, AI-off backend
   for (const [path, result] of [
     ['/', new Response('NOT_FOUND', { status: 404 })],
     ['/try/tickets', new Response('wrong page')],
+    ['/try/showcase', new Response('wrong page')],
+    ['/api/showcase', Response.json({mode:'live'})],
     ['/assets/main.js', new Response('old')],
     ['/api/ping', new Response('paused', { status: 502 })],
     ['/api/ping', Response.json({ status: 'ok', database: 'supabase', aiEnabled: true })],
     ['/api/tickets', Response.json([])],
   ]) {
-    await assert.rejects(checkCandidate((p, h) => p === path ? result : get(p, h), files, revision));
+    await assert.rejects(checkCandidate((p, h, options) => p === path ? result : get(p, h, options), files, revision));
   }
 });
 

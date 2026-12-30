@@ -5,7 +5,7 @@ import { json } from 'node:stream/consumers';
 
 // Extend this list only after reviewing a migration for compatibility with
 // the running Edge Function and the previous public frontend.
-const versions = ['20261221080529', '20261221080658', '20261229234402'];
+const versions = ['20261221080529', '20261221080658', '20261229234402', '20261230120000'];
 
 export function checkHistory(rows, applied) {
   assert.deepEqual(rows.map(row => row.local), versions, 'Unexpected local migration or remote drift');
@@ -18,7 +18,7 @@ export async function checkCandidate(get, files, revision) {
   assert.match(revision, /^[0-9a-f]{40}$/);
   const index = files.get('/index.html');
   assert.ok(index && files.size > 1, 'Missing public build');
-  for (const [path, expected] of [...files, ['/try/tickets', index], ['/login', index]]) {
+  for (const [path, expected] of [...files, ['/try/tickets', index], ['/try/showcase', index], ['/login', index]]) {
     const response = await get(path === '/index.html' ? '/' : path);
     assert.equal(response.status, 200, path);
     assert.ok(expected.equals(Buffer.from(await response.arrayBuffer())), 'Unexpected deployment file ' + path);
@@ -30,6 +30,11 @@ export async function checkCandidate(get, files, revision) {
   const denied = await get('/api/tickets', { 'x-nexusdesk': 'workspace' });
   assert.equal(denied.status, 401, 'Missing cookie must prevent ticket access');
   assert.match((await denied.json()).message, /Open a workspace/);
+  // No cookie and no case ID. This check must never spend a provider request.
+  const sample = await get('/api/showcase', {'x-nexusdesk':'workspace', 'content-type':'application/json'},
+    {method:'POST', body:'{}'});
+  assert.equal(sample.status, 401, 'Anonymous showcase requests must fail');
+  assert.match((await sample.json()).message, /Open a workspace/);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -47,7 +52,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       files.set('/assets/' + name, await readFile(root + '/assets/' + name));
     }
     const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-    const get = (path, headers) => fetch(target + path, {
+    const get = (path, headers, options) => fetch(target + path, {
+      ...options,
       redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { ...headers, ...(bypass && { 'x-vercel-protection-bypass': bypass }) },
     });

@@ -25,8 +25,9 @@ try {
       const request = route.request();
       const url = new URL(request.url());
       const allowed = request.method() === 'GET'
-        ? /^(?:\/|\/login|\/try\/(?:tickets|calls|audit)|\/assets\/[\w.-]+|\/api\/(?:tickets|ticket\/[\da-f-]{36}|notes|logs|calls))$/.test(url.pathname)
+        ? /^(?:\/|\/login|\/try\/(?:tickets|calls|audit|showcase)|\/assets\/[\w.-]+|\/api\/(?:tickets|ticket\/[\da-f-]{36}|notes|logs|calls))$/.test(url.pathname)
         : (url.pathname === '/api/workspace' && ['POST', 'DELETE'].includes(request.method())) ||
+          (local && request.method() === 'POST' && url.pathname === '/api/showcase' && !url.search) ||
           (local && /^\/api\/(?:ticket|notes|call)(?:\/[\da-f-]{36})?$/.test(url.pathname));
       if (url.origin !== origin || !allowed) {
         errors.push(request.method() + ' ' + url.pathname);
@@ -74,7 +75,25 @@ try {
       assert.ok(lifetime > 86300 && lifetime <= 86401, 'Expected a 24-hour guest cookie');
       await checkLayout();
       await shot('empty');
+      await page.goto(origin + '/try/showcase');
+      await page.getByRole('heading', { name: 'AI reply demo' }).waitFor();
+      await checkLayout();
       if (local) {
+        const suggest = button('Show suggested reply');
+        await suggest.press('Enter');
+        await page.getByText('Prewritten example', {exact:true}).waitFor();
+        await page.getByRole('link', { name:'fix-01' }).click();
+        await page.locator('li#fix-01').waitFor();
+        await checkLayout();
+        await shot('showcase');
+        await page.getByRole('button',{name:/I changed phones/}).press('Space');
+        await suggest.click();
+        await page.getByRole('link', { name:'fix-04' }).waitFor();
+        await page.getByRole('button',{name:/bicycle parking/}).click();
+        await suggest.click();
+        await page.getByText('Insufficient evidence',{exact:true}).waitFor();
+        await page.goto(origin + '/try/tickets');
+        await page.getByText('No tickets yet.', {exact:false}).waitFor();
         await page.goto(origin + '/');
         await fillTicket(page.locator('form'), 'Landing intake');
         await button('Save and open ticket').click();
