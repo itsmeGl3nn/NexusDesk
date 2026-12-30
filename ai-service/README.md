@@ -4,10 +4,10 @@ Phase 8 provides FastAPI, typed OpenAI generation, remote embeddings, and tenant
 
 ## Start without spending credits
 
-From `D:\NexusDesk`:
+Run these commands from the repository root. Preserve any existing local `.env` file.
 
 ```powershell
-Copy-Item ai-service/.env.example ai-service/.env
+if (!(Test-Path ai-service/.env)) { Copy-Item ai-service/.env.example ai-service/.env }
 docker compose up -d --build ai-service chroma
 Invoke-RestMethod http://localhost:8000/health
 ```
@@ -37,6 +37,21 @@ docker compose up -d --build ai-service
 For production, inject secrets from your hosting platform's secret manager. Keep this service private behind your authenticated backend, with TLS between hosts. The Compose port is bound to localhost for development. `Authorization: Bearer <AI_SERVICE_TOKEN>` authenticates trusted internal callers; it is not an end-user login. Those callers must derive `tenant_id` from an authorized server-side record. Do not expose the token to browsers or pass tenant identity directly from public form input.
 
 The OpenAI adapter uses the [Responses API with typed output](https://developers.openai.com/api/docs/guides/structured-outputs) and the [embeddings API](https://developers.openai.com/api/docs/guides/embeddings). Requests disable response storage, use a 15-second provider timeout, no automatic retries, and an 800-token output limit by default. Model refusals, incomplete output, malformed output, unavailable storage, and provider/quota errors produce a sanitized 503. A valid configuration does not establish credit availability.
+
+## OpenAI request limits
+
+The private service reserves a slot before each generation or embedding request. All callers and models share the following defaults.
+
+```dotenv
+OPENAI_REQUESTS_PER_MINUTE=10
+OPENAI_REQUESTS_PER_DAY=100
+```
+
+The minute limit covers a rolling 60 seconds. The daily limit resets at midnight UTC. Triage and sentiment each use one request, so 100 attempts cover up to 50 new tickets if no other operation uses the budget. Retrieval, indexing, chat and drafts use the same allowance. Failed provider attempts count. Health checks and requests rejected before reaching the provider do not.
+
+When either limit is reached, the service returns HTTP 429 with `Retry-After` in seconds. If the quota store is unavailable, the service returns HTTP 503 without contacting OpenAI. These are application request limits. Token usage, spending controls and the OpenAI project's own limits remain separate.
+
+SQLite stores request timestamps in `ai-service/.quota/` during local Python runs and the `ai_quota` volume in Compose. Workers sharing one local file use the same budget across restarts. Separate hosts or Compose projects with independent volumes each have their own allowance. Run the pilot on one host with one shared volume. Use a shared transactional counter before distributing the service across hosts.
 
 ## HTTP contracts
 
@@ -79,7 +94,7 @@ OpenAI embeddings use a new collection keyed by the embedding model and document
 ## Tests and live evaluation
 
 ```powershell
-cd D:\NexusDesk\ai-service
+Set-Location ai-service
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q

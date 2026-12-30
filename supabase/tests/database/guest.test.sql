@@ -1,4 +1,5 @@
 begin;
+grant nexus_ai to current_user with inherit false, set true;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 select no_plan();
@@ -39,5 +40,33 @@ select is(:own_count,1,'the saved ticket is still visible to its creator');
 select ok(:'erased'::boolean,'a visitor can clear their own workspace');
 select is(:absent,0,'a cleared session cannot be replayed');
 select is(:remaining,1,'clearing leaves the other workspace intact');
+
+-- Simulate data written by the original trigger before the migration.
+insert into nexus.tickets (tenant_id,id,customer_name,customer_email,subject,description,status,resolution)
+values (:'second_tenant_id','legacy','Guest','guest@example.test','Test','Issue','resolved','Fixed');
+select is((select count(*) from nexus.resolutions where tenant_id = :'second_tenant_id'),0::bigint,
+  'new guest resolutions never enter the retrieval corpus');
+insert into nexus.resolutions(tenant_id,id,customer_email,subject,description,resolution,resolved_at)
+values (:'second_tenant_id','legacy','guest@example.test','Test','Issue','Fixed',now())
+on conflict do nothing;
+insert into nexus.resolution_vectors(tenant_id,id,resolution_revision,model,document_version,embedding)
+select tenant_id,id,resolution_revision,'text-embedding-3-small',1,array_fill(0.5::real,array[1536])
+from nexus.resolutions where tenant_id=:'second_tenant_id';
+set local role nexus_ai;
+select count(*) as leaked_docs from nexus.resolutions where tenant_id=:'second_tenant_id' \gset
+select count(*) as leaked_vectors from nexus.resolution_vectors where tenant_id=:'second_tenant_id' \gset
+reset role;
+select is(:leaked_docs,0,'AI role cannot read legacy guest text');
+select is(:leaked_vectors,0,'AI role cannot read legacy guest vectors');
+
+update nexus.guest_sessions set created_at=now()-interval '24 hours' where tenant_id=:'second_tenant_id';
+set local role nexus_guest;
+select count(*) as expired from nexus.open_guest(repeat('b',64),false) \gset
+select count(*) as expired_rows from nexus.tickets \gset
+select nexus.erase_guest() as expired_delete \gset
+reset role;
+select is(:expired,0,'a session expires at 24 hours even with a valid cookie');
+select is(:expired_rows,0,'expired access cannot read tickets');
+select ok(not :'expired_delete'::boolean,'expired access cannot erase the workspace');
 select * from finish();
 rollback;

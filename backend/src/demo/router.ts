@@ -77,13 +77,15 @@ export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-
         await tx`set local statement_timeout = '5s'`;
         if (ping) {
           await tx`select 1 from nexus.tickets limit 0`;
+          const [policy] = await tx`select nexus.guest_session_seconds() as seconds`;
+          if (policy?.seconds !== 86400) throw new HttpError(503, 'Guest policy unavailable.');
           return json({ status: 'ok', database: 'supabase', aiEnabled: false });
         }
         const key = token ?? randomBytes(32).toString('hex');
         const actor = await openGuest(tx, key, !token);
         if (start) {
           return json({ id: actor.id, name: 'Guest', role: 'supervisor' }, 200,
-            token ? undefined : key + '; Max-Age=31536000');
+            token ? undefined : key + '; Max-Age=86400');
         }
         if (method === 'DELETE' && path === '/workspace') {
           z.strictObject({ confirm: z.literal(true) }).parse(body);

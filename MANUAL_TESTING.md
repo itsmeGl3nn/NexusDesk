@@ -1,6 +1,6 @@
 # Start NexusDesk and test it manually
 
-Use PowerShell on Windows. Run commands from `D:\NexusDesk` unless a different folder is shown.
+Use PowerShell on Windows. Run commands from the repository root unless a different folder is shown.
 
 The local AWS services run in **Floci**. The backend runs as Lambda functions inside Floci, reached through API Gateway. Deploying the backend prepares those functions; requests invoke them automatically. The frontend runs in a separate Vite terminal.
 
@@ -13,7 +13,6 @@ You need Docker Desktop with Linux containers, Node.js 20 or newer, AWS CLI v2, 
 Check the installed commands:
 
 ```powershell
-cd D:\NexusDesk
 docker --version
 node --version
 npm --version
@@ -35,7 +34,6 @@ If your Python installation uses the `python` command, use `python -m pip instal
 In **Terminal 1**:
 
 ```powershell
-cd D:\NexusDesk
 docker desktop start
 docker info
 docker compose up -d floci
@@ -59,7 +57,6 @@ Login and ticket pages work without AI. For Phase 8, follow [the AI service guid
 Run this for the first setup, and again whenever backend code or the SAM template changes:
 
 ```powershell
-cd D:\NexusDesk
 .\deploy.ps1 -Local
 ```
 
@@ -76,7 +73,6 @@ On later starts with no backend changes, you can skip deployment and continue to
 In **Terminal 2**:
 
 ```powershell
-cd D:\NexusDesk
 .\start-ui.ps1
 ```
 
@@ -100,36 +96,7 @@ Expected result: `status` is `ok`. This checks the frontend proxy, API Gateway, 
 
 ## 6. Sign in with Cognito
 
-The existing local demo account is:
-
-| Field | Value |
-|---|---|
-| Email | `admin@localhost.com` |
-| Password | `Admin123!` |
-
-These credentials are for the local Floci emulator. Enter them on the `/login` page and select **Sign In**. The dashboard should open.
-
-### Only for a fresh local database
-
-If the demo account has never been created, register its tenant once while the frontend is running:
-
-```powershell
-cd D:\NexusDesk
-$registration = @{
-    tenantName = 'Local Demo'
-    adminEmail = 'admin@localhost.com'
-    adminPassword = 'Admin123!'
-    adminFirstName = 'Local'
-    adminLastName = 'Admin'
-} | ConvertTo-Json
-
-Invoke-RestMethod http://localhost:5173/api/tenants/register `
-    -Method Post `
-    -ContentType application/json `
-    -Body $registration
-```
-
-Register only once. An existing account should be used for login instead of registering it again.
+Use your local Floci administrator credentials at [the login page](http://localhost:5173/login). For a fresh database, [create a local administrator](FLOCI.md#4-create-a-local-login-once) before signing in. Select **Sign In** and confirm the dashboard opens.
 
 ## 7. Manual test checklist
 
@@ -189,7 +156,6 @@ Customers and Analytics currently open dashboard placeholders. Calls and ticket 
 After the initial deployment, with Docker Desktop ready:
 
 ```powershell
-cd D:\NexusDesk
 docker compose up -d floci
 .\start-ui.ps1
 ```
@@ -201,7 +167,6 @@ Visit `http://localhost:5173/login`. Keep the terminal open. If backend code cha
 Press **Ctrl+C** in the frontend terminal. Then:
 
 ```powershell
-cd D:\NexusDesk
 docker compose down
 ```
 
@@ -225,7 +190,6 @@ The standard shutdown preserves the Docker data volumes. Adding `-v` deletes the
 Inspect the local AWS service logs:
 
 ```powershell
-cd D:\NexusDesk
 docker compose ps -a
 docker compose logs --tail 100 floci
 ```

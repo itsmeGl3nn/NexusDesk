@@ -1,34 +1,51 @@
-# NexusDesk public frontend
+# NexusDesk public beta
 
-The [public site](https://nexusdesk-ebon.vercel.app/) opens the synthetic ticket queue. **Try workspace** takes a visitor straight to [the guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Ticket edits, notes, simulated calls and audit history live in the current tab. **Reset** restores the samples.
+The [homepage](https://nexusdesk-ebon.vercel.app/) and [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets) use a dedicated Vercel build. An allowlisted same-origin API rewrite connects to the Supabase Edge Function. The guest workspace starts empty. Use fictional information only. AI is off. No AWS or OpenAI keys belong in this release.
 
-## Build and verify locally
+The Supabase beta supersedes the tab-only trial in the December 21 landing plan. The secure HttpOnly cookie grants access across tabs in the same browser profile. The database enforces a fixed 24-hour window from creation, including for old cookies. Reloading cannot extend it. A legacy expired cookie may require **Retry** once. **Delete workspace** removes the data while access is valid. Clearing cookies or reaching the deadline only ends access. Expired data remains stored pending a separately approved retention policy.
 
-Run these PowerShell commands from the repository root with Node 22 and Chrome installed.
+The [guest migration](../supabase/migrations/20261229234402_guest_guardrails.sql) excludes guest tickets from resolution indexing and blocks the AI role from reading existing guest resolutions or vectors. It does not delete historical records.
+
+## Local verification
+
+From the checkout root with Node 22, Docker Desktop, Chrome and Git Bash installed, run the following in PowerShell. The database commands use the local stack. The guest tests require loopback port 55422.
 
 ```powershell
+npm ci --prefix backend
 npm ci --prefix frontend
+npm --prefix backend run typecheck
+npm --prefix backend test
+npm --prefix backend run build:edge
 npm --prefix frontend test
 npm --prefix frontend run build
+node --test scripts/release.test.mjs
+npx --yes supabase@3.7.0 start
+npx --yes supabase@3.7.0 db push
+npx --yes supabase@3.7.0 test db
+$env:NEXUS_TEST_DATABASE_URL = (npx --yes supabase@3.7.0 status --output json | ConvertFrom-Json).DB_URL
+npm --prefix backend run test:guest
 $project = node frontend/scripts/build-public.mjs
 node frontend/scripts/verify-public.mjs $project
 ```
 
-The normal Vite build includes the public page, the trial and the authenticated workspace. The [public build](../frontend/scripts/build-public.mjs) sets `VITE_PUBLIC_TRIAL_ONLY=true` and produces a fresh Vercel output under ignored `tmp/`. It rejects authenticated client modules and packages only compiled browser assets and routing configuration. It requires no server credentials.
+The ordinary Vite build includes the authenticated app. Only the [public build](../frontend/scripts/build-public.mjs) produces the guest-only Vercel output under ignored `tmp/`. The local browser test uses the shared Node handler and exercises ticket creation, editing, notes, simulated calls, audit and deletion. Hosted checks use disposable empty workspaces and write no tickets.
 
-The [browser check](../frontend/scripts/verify-public.mjs) tests both public entry points, ticket creation and editing, notes, call simulation, the audit trail and reset at desktop and phone widths. It rejects unexpected traffic. To check the hosted version, use `node frontend/scripts/verify-public.mjs https://nexusdesk-ebon.vercel.app`.
+## Release setup
 
-## Enable GitHub Actions
+Joyce owns commits and pushes. The [workflow](../.github/workflows/frontend.yml) checks pull requests without deployment secrets. A push to `main` runs verification only until the project ID variable is set. Keep the Vercel project root at the repository root. [vercel.json](../vercel.json) [disables automatic Git deployments](https://vercel.com/docs/project-configuration/git-configuration) so only Actions promotes the prebuilt site.
 
-Joyce controls commits and pushes. The [frontend workflow](../.github/workflows/frontend.yml) can run once it is on GitHub along with the frontend source, scripts and lockfile. Keep the private service configuration and Vercel CLI state out of Git. The workflow does not need an OpenAI key, Supabase credentials or AWS access.
+1. Create a GitHub Actions environment named `nexusdesk-public` restricted to `main`. Scope `VERCEL_TOKEN` to the deployment team and `SUPABASE_ACCESS_TOKEN` to a release identity authorized to apply migrations and deploy functions to this beta. If Vercel protects staged production URLs, supply `VERCEL_AUTOMATION_BYPASS_SECRET` for the staged check only. Keep credentials out of Vite, Git and artifacts.
+2. Set repository variables `VERCEL_ORG_ID` and `VERCEL_PUBLIC_URL` (exactly `https://nexusdesk-ebon.vercel.app`). Set `VERCEL_PUBLIC_PROJECT_ID` last from [project settings](https://vercel.com/glenns-projects-bf06577d/nexusdesk/settings). Remove this variable to suspend publishing.
+3. Check the [Supabase project](https://supabase.com/dashboard/project/gtnxotjiycufmqywlyrw) is active and a previous Vercel production deployment exists. Review database changes for compatibility with both old and new code. The [release check](../scripts/verify-release.mjs) allows just the recorded migration history and the reviewed final upgrade. Add future migration versions only after review. The check compares version IDs, not arbitrary manual SQL edits.
 
-1. In the GitHub repository, enable Actions and confirm the available minutes. Create a deployment environment named `nexusdesk-public` restricted to `main`.
-2. In that environment, store a Vercel deployment token in the secret `VERCEL_TOKEN`. Limit the token to the intended Vercel team. Never put a token in the workflow file, a Vite variable or a chat.
-3. Set the repository Actions variables `VERCEL_ORG_ID` to the Vercel team ID and `VERCEL_PUBLIC_URL` to `https://nexusdesk-ebon.vercel.app`. Set `VERCEL_PUBLIC_PROJECT_ID` last, using the project ID from the [nexusdesk project settings](https://vercel.com/glenns-projects-bf06577d/nexusdesk/settings). Leaving that variable unset runs verification only.
-4. Keep Vercel Git auto-deployments disconnected. Pull requests run checks without release secrets. On a push to `main`, the workflow rechecks the branch head before staging and promotion and publishes the same files that passed local browser tests.
+The [release script](../scripts/release-guest.sh) stages the verified build without assigning the domain, checks migration history before and after applying migrations, then deploys the Edge bundle built from the same commit. The staged check compares the homepage, deep links and assets to the tested bytes. It also checks database availability, the guest policy, matching Edge revision, AI disabled and anonymous ticket denial. A stale main revision, changed domain owner or failed check stops promotion.
 
-The public project must already have a working production deployment. If a release fails after taking the domain, the workflow attempts to restore the previous deployment and verifies its ID. Inspect the Actions summary and Vercel deployment history if the automatic restore fails. To pause publishing, remove `VERCEL_PUBLIC_PROJECT_ID`. The current deployment stays online.
+After promotion Chrome checks the public URL at desktop and phone widths. On failure the workflow attempts to restore the previous frontend only if the failed candidate owns the domain. Compatible schema and Edge changes remain in place. Repair a backend fault with a reviewed forward release. Inspect the Actions summary and deployment history when recovery fails.
 
-## OpenAI configuration
+## Recovery record
 
-The public trial always uses sample results. The private AI service reads `OPENAI_API_KEY` from its own ignored `ai-service/.env` or its server environment. The [example](../ai-service/.env.example) has an empty key. Leave `AI_ENABLED=false` while setting up access, spending controls and service authentication. This Vercel project serves static files and has no place for an OpenAI key.
+On December 29, 2026, a direct Git deployment of `c6d0f2c` skipped the public build. Vercel returned 404 for both the homepage and API. Supabase was independently inactive. Resuming Supabase and restoring [the previous prebuilt deployment](https://vercel.com/glenns-projects-bf06577d/nexusdesk/9tPBRPtd7PGoWAkuAKu9NENfeuYf) restored service. Both were cloud operations and created no Git commit. Its ten files matched a fresh public build from the checkout at recovery time.
+
+For a repeat outage, check the production alias and deployment source first. A successful root build can still serve 404. If the pages load but the API fails, check Supabase project health and the Edge Function. Wait for `ACTIVE_HEALTHY` after resuming. [Free projects can pause after low activity](https://supabase.com/docs/guides/platform/free-project-pausing). No artificial keepalive or paid upgrade is configured.
+
+Verify `/` and `/try/tickets` return the app, `/api/ping` returns 200 with AI disabled and `/api/tickets` with the `x-nexusdesk: workspace` header and no cookie returns 401. After releasing these guards, run `node frontend/scripts/verify-public.mjs https://nexusdesk-ebon.vercel.app` to check the 24-hour cookie and browser flows.

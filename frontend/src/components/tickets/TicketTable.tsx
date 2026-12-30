@@ -43,7 +43,7 @@ export default function TicketTable() {
       {/* Page title */}
       <div className="px-6 pt-6 pb-4">
         <h1 className="text-2xl font-bold text-gray-900">Tickets</h1>
-        {trial && <p className="mt-1 text-sm text-gray-600">Your workspace is linked to this browser. Clearing cookies removes access.</p>}
+        {trial && <p className="mt-1 text-sm text-gray-600">Access lasts 24 hours from workspace creation and is shared across tabs in this browser. Delete the workspace before leaving a shared device.</p>}
       </div>
 
       <label className="mx-6 mb-3 flex items-center gap-2 text-sm text-gray-600">
@@ -194,7 +194,7 @@ function CreateTicketModal({ onClose, onSubmit }: { onClose: () => void; onSubmi
           <button aria-label="Close create ticket form" disabled={submitting} onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {trial && <p className="text-sm text-gray-600">Saved in Supabase. Keep this browser’s cookies to retain access. Avoid sensitive information.</p>}
+          {trial && <p className="text-sm text-gray-600">Use fictional details only. Supabase saves tickets. Clearing cookies ends access but leaves the data stored.</p>}
           {error && <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">{error}</div>}
           <TicketFields disabled={submitting} guest={trial} />
           <div className="flex justify-end gap-3 pt-2">

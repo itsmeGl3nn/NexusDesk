@@ -10,6 +10,11 @@ from app.models.schemas import TriageResult
 from app.services.openai_service import AIUnavailable, OpenAIService
 
 
+@pytest.fixture(autouse=True)
+def isolate_quota(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_QUOTA_DIR", str(tmp_path))
+
+
 def service(handler):
     config = Settings(_env_file=None, ai_enabled=True, openai_api_key="test-key", ai_service_token="internal-test")
     client = OpenAI(api_key="test-key", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler)))

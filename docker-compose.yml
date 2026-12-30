@@ -40,6 +40,8 @@ services:
         required: false
     environment:
       - CHROMA_HOST=http://chroma:8000
+    volumes:
+      - ai_quota:/app/.quota
     depends_on:
       - chroma
     networks:
@@ -62,5 +64,6 @@ networks:
     driver: bridge
 
 volumes:
+  ai_quota:
   floci_data:
   chroma_data:

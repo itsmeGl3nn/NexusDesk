@@ -27,6 +27,8 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             backend/package-lock.json
+      - run: node --test scripts/release.test.mjs
+      - run: bash -n scripts/release-guest.sh
       - run: npm ci --prefix backend
       - run: npm --prefix backend run typecheck
       - run: npm --prefix backend test
@@ -56,6 +58,14 @@ jobs:
           path: ${{ steps.build.outputs.output }}
           if-no-files-found: error
           retention-days: 1
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: guest-edge
+          path: tmp/edge/supabase
+          if-no-files-found: error
+          retention-days: 1
 
   publish:
     needs: verify
@@ -79,64 +89,49 @@ jobs:
         with:
           name: public-frontend
           path: tmp/site/.vercel/output
-      - name: Install the release CLI and browser driver
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-edge
+          path: tmp/edge/supabase
+      - name: Install the pinned release tools and browser driver
         run: |
-          npm install --global vercel@68.3.0
+          npm install --prefix tmp/release-tools vercel@68.3.0 supabase@3.7.0
+          echo "$GITHUB_WORKSPACE/tmp/release-tools/node_modules/.bin" >> "$GITHUB_PATH"
           npm ci --prefix frontend --ignore-scripts
-      - name: Stage the verified files and promote only the current main revision
+      - name: Stage only the verified public files without assigning domains
         id: stage
-        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          : "${VERCEL_TOKEN:?Missing Vercel token}" "${VERCEL_ORG_ID:?Missing team ID}" "${PUBLIC_URL:?Missing public URL}"
-          latest() { gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha; }
-          live() {
-            curl --fail --silent --show-error --max-time 15 \
-              -H "Authorization: Bearer $VERCEL_TOKEN" \
-              "https://api.vercel.com/v13/deployments/${PUBLIC_URL#https://}?teamId=$VERCEL_ORG_ID" |
-              jq -er --arg project "$VERCEL_PROJECT_ID" \
-                'select(.projectId == $project and .readyState == "READY" and .target == "production") | .id'
-          }
-          head_sha=$(latest)
-          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then echo 'Superseded before staging'; exit 0; fi
-          previous=$(live)
-          candidate=$(vercel deploy --cwd tmp/site --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN" --json |
-            jq -er '.deployment | select(.readyState == "READY") | .id')
-          echo "Revision $GITHUB_SHA, prior $previous, staged $candidate" >> "$GITHUB_STEP_SUMMARY"
-          head_sha=$(latest)
-          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then echo 'Superseded during staging'; exit 0; fi
-          current=$(live)
-          [[ "$current" == "$previous" ]] || { echo 'Production changed during staging'; exit 1; }
-          echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
-          vercel promote "$candidate" --timeout 2m --yes --token "$VERCEL_TOKEN"
-          for attempt in {1..12}; do
-            if [[ "$(live)" == "$candidate" ]]; then
-              echo "Confirmed $candidate on the public domain" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "Waiting for the public domain ($attempt/12)"
-            sleep 5
-          done
-          echo 'The public domain did not switch to the candidate'
-          exit 1
-      - name: Check the live API and empty sessions without writing test tickets
-        if: steps.stage.outputs.candidate != ''
-        timeout-minutes: 3
+        run: bash scripts/release-guest.sh stage
+      - name: Check migration history and release compatible schema and Edge API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_TELEMETRY_DISABLED: '1'
+        run: bash scripts/release-guest.sh backend
+      - name: Verify staged files, routing, Edge revision and access denial
+        env:
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node scripts/verify-release.mjs stage "$STAGED_URL"
+      - name: Promote only the current verified main revision
+        id: promote
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIOUS: ${{ steps.stage.outputs.previous }}
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+        run: bash scripts/release-guest.sh promote
+      - name: Check live guest sessions without writing tickets
+        timeout-minutes: 4
         run: node frontend/scripts/verify-public.mjs "$PUBLIC_URL"
       - name: Restore the previous frontend if this release acquired the domain
-        if: failure() && steps.stage.outputs.candidate != ''
+        if: failure() && (steps.promote.outcome == 'failure' || steps.promote.outcome == 'success')
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PREVIOUS: ${{ steps.stage.outputs.previous }}
           CANDIDATE: ${{ steps.stage.outputs.candidate }}
-        run: |
-          current=$(vercel inspect "$PUBLIC_URL" --json --token "$VERCEL_TOKEN" | jq -er .id)
-          if [[ "$current" == "$CANDIDATE" && "$current" != "$PREVIOUS" ]]; then
-            vercel rollback "$PREVIOUS" --yes --token "$VERCEL_TOKEN"
-            restored=$(vercel inspect "$PUBLIC_URL" --json --token "$VERCEL_TOKEN" | jq -er .id)
-            [[ "$restored" == "$PREVIOUS" ]]
-            echo "Restored $PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: bash scripts/release-guest.sh recover

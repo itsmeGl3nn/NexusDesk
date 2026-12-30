@@ -55,7 +55,7 @@ export default function TicketIntake({ signedIn }: { signedIn: boolean }) {
               <button type="submit" className="action" disabled={saving}>
                 {saving ? 'Saving…' : 'Save and open ticket'} <ArrowRight aria-hidden="true" />
               </button>
-              <p>Saved in Supabase. This browser’s cookie gives you access. Avoid sensitive information.</p>
+              <p>Use fictional details only. Supabase saves tickets. This browser has access for 24 hours from the first visit to the workspace.</p>
             </div>
           </form>}
         </div>

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { parseHTML } from 'linkedom';
+import { isPrivateModule } from './public-modules.mjs';
 
 const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>');
 Object.assign(globalThis, { window, document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -28,7 +29,11 @@ globalThis.fetch = window.fetch = async (path, options) => {
 };
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
-const forbidden = inputs => Object.keys(inputs).filter(path => /src\/(services\/|store\/authStore|pages\/LoginPage)/.test(path));
+const forbidden = inputs => Object.keys(inputs).filter(isPrivateModule);
+for (const id of ['src/App.tsx', 'D:\\web\\src\\App.tsx?import', 'src/services/api.ts', 'src/store/authStore.ts', 'src/pages/LoginPage.tsx']) {
+  assert.ok(isPrivateModule(id), id);
+}
+assert.ok(!isPrivateModule('src/PublicApp.tsx'));
 const standalone = await build({
   entryPoints: [join(frontend, 'src/main.tsx')],
   bundle: true, packages: 'external', jsx: 'automatic', metafile: true, write: false,

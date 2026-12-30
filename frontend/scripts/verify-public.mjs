@@ -24,8 +24,10 @@ try {
     await page.route('**/*', route => {
       const request = route.request();
       const url = new URL(request.url());
-      const allowed = request.method() === 'GET' || url.pathname === '/api/workspace' ||
-        (local && /^\/api\/(ticket|notes|call)(\/|$)/.test(url.pathname));
+      const allowed = request.method() === 'GET'
+        ? /^(?:\/|\/login|\/try\/(?:tickets|calls|audit)|\/assets\/[\w.-]+|\/api\/(?:tickets|ticket\/[\da-f-]{36}|notes|logs|calls))$/.test(url.pathname)
+        : (url.pathname === '/api/workspace' && ['POST', 'DELETE'].includes(request.method())) ||
+          (local && /^\/api\/(?:ticket|notes|call)(?:\/[\da-f-]{36})?$/.test(url.pathname));
       if (url.origin !== origin || !allowed) {
         errors.push(request.method() + ' ' + url.pathname);
         return route.abort();
@@ -51,6 +53,7 @@ try {
       const health = await page.request.get(origin + '/api/ping');
       assert.equal(health.status(), 200, 'API health');
       assert.deepEqual(await health.json(), { status: 'ok', database: 'supabase', aiEnabled: false });
+      if (!local && process.env.GITHUB_SHA) assert.equal(health.headers()['x-nexusdesk-revision'], process.env.GITHUB_SHA);
       const denied = await page.request.get(origin + '/api/tickets', { headers: { 'x-nexusdesk': 'workspace' } });
       assert.equal(denied.status(), 401, 'No cookie must mean no ticket access');
       await page.goto(origin + '/login');
@@ -67,6 +70,8 @@ try {
       await page.getByText('Supabase connected').waitFor();
       const cookie = (await page.context().cookies()).find(item => item.name === '__Host-nexusdesk');
       assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === 'Strict', 'Private cookie required');
+      const lifetime = cookie.expires - Date.now() / 1000;
+      assert.ok(lifetime > 86300 && lifetime <= 86401, 'Expected a 24-hour guest cookie');
       await checkLayout();
       await shot('empty');
       if (local) {

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { isPrivateModule } from './public-modules.mjs';
 
 // Build in a fresh directory outside the checkout's source tree. Never copy
 // local project links, environment files, old dist contents or backend code.
@@ -24,9 +25,7 @@ await build({
     generateBundle(_options, bundle) {
       for (const item of Object.values(bundle)) {
         if (item.type !== 'chunk') continue;
-        const forbidden = item.moduleIds.some(id =>
-          /\/src\/(?:services\/|store\/authStore\.|pages\/LoginPage\.|App\.tsx)/.test(id.replaceAll('\\', '/')));
-        if (forbidden) this.error('The guest build included an authenticated module');
+        if (item.moduleIds.some(isPrivateModule)) this.error('The guest build included an authenticated module');
       }
     },
   }],

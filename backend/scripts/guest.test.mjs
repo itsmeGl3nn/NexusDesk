@@ -21,6 +21,9 @@ try {
         assert.match(issued, /SameSite=Strict/i);
         assert.match(issued, /Secure/i);
         cookie = issued.includes('Max-Age=0') ? '' : issued.split(';')[0];
+        assert.ok(issued.includes(cookie ? '; Max-Age=86400;' : '; Max-Age=0;'), 'expire after one day or clear');
+      } else if (path === '/workspace' && method === 'POST' && response.ok) {
+        assert.ok(cookie, 'a new workspace needs a cookie');
       }
       assert.equal(response.status, expected, method + ' ' + path + ' ' + JSON.stringify(result));
       return result;

@@ -1,5 +1,7 @@
 # Floci setup and UI startup (Windows / PowerShell)
 
+Run PowerShell commands from the repository root. Use a separate terminal for the frontend.
+
 ## 1. Prerequisites
 
 Install Docker Desktop with Linux containers, Node.js 20 or newer, AWS CLI v2,
@@ -20,7 +22,6 @@ container, account, or auth token is needed. The wrapper routes requests through
 ## 2. First startup or backend changes
 
 ```powershell
-cd D:\NexusDesk
 docker desktop start
 .\deploy.ps1 -Local
 ```
@@ -39,7 +40,6 @@ Wait for the final `PASS` message. The checks exercise API Gateway and Lambda at
 Run this in a separate PowerShell window:
 
 ```powershell
-cd D:\NexusDesk
 .\start-ui.ps1
 ```
 
@@ -50,30 +50,31 @@ stage, or CORS configuration needs to be copied into a frontend `.env` file.
 
 ## 4. Create a local login (once)
 
-This workspace already has the local demo account below. For a fresh database, create it once. The UI has a login page but no registration page. With the UI running, create
-an initial tenant and administrator through the existing registration endpoint:
+On a fresh local database, register the first tenant with the UI running. Choose a unique local password containing uppercase and lowercase letters, a digit and a symbol. Use at least eight characters. Keep the password for the login step.
 
 ```powershell
-$body = @{
-    tenantName = 'Local Demo'
-    adminEmail = 'admin@localhost.com'
-    adminPassword = 'Admin123!'
-    adminFirstName = 'Local'
-    adminLastName = 'Admin'
-} | ConvertTo-Json
-Invoke-RestMethod http://localhost:5173/api/tenants/register -Method Post -ContentType application/json -Body $body
+$admin = Get-Credential -UserName 'admin@example.test' -Message 'Local Floci administrator'
+try {
+    $body = @{
+        tenantName = 'Local Demo'
+        adminEmail = $admin.UserName
+        adminPassword = $admin.GetNetworkCredential().Password
+        adminFirstName = 'Local'
+        adminLastName = 'Admin'
+    } | ConvertTo-Json
+    Invoke-RestMethod http://localhost:5173/api/tenants/register -Method Post -ContentType application/json -Body $body
+} finally {
+    Remove-Variable body, admin -ErrorAction SilentlyContinue
+}
 ```
 
-These credentials are for the local emulator only. Register once, then sign in
-using `admin@localhost.com` and `Admin123!`. If that account already exists, use
-the existing login rather than registering again.
+Open [the local login page](http://localhost:5173/login) and sign in with the credentials you chose. If the account already exists, use its existing password and skip registration.
 
 ## 5. Daily startup
 
 After the first successful deployment:
 
 ```powershell
-cd D:\NexusDesk
 docker desktop start
 docker compose up -d floci
 .\start-ui.ps1
@@ -89,7 +90,6 @@ AI is disabled until configured; no local model download is required.
 Press **Ctrl+C** in the UI terminal, then:
 
 ```powershell
-cd D:\NexusDesk
 docker compose down
 ```
 

@@ -1,6 +1,7 @@
 """Bounded OpenAI calls. Constructing the service never contacts a provider."""
 from contextlib import nullcontext
 from math import isfinite
+from sqlite3 import Error as SQLiteError
 from typing import TypeVar
 
 import tiktoken
@@ -8,6 +9,7 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, settings
+from app.services.quota import reserve_request
 
 Result = TypeVar("Result", bound=BaseModel)
 
@@ -32,9 +34,16 @@ class OpenAIService:
             max_retries=0,
         )
 
+    def _reserve(self) -> None:
+        try:
+            reserve_request(self.config)
+        except (OSError, SQLiteError) as error:
+            raise AIUnavailable("AI quota storage is unavailable") from error
+
     def generate(self, instructions: str, text: str, schema: type[Result]) -> Result:
         try:
             with self._session() as client:
+                self._reserve()
                 response = client.responses.parse(
                     model=self.config.openai_model,
                     instructions=instructions,
@@ -61,6 +70,7 @@ class OpenAIService:
                     if len(tokens) > 8191:
                         tokens = tokens[:4095] + tokens[-4096:]
                     inputs.append(tokens)
+                self._reserve()
                 result = client.embeddings.create(
                     model=self.config.openai_embedding_model,
                     input=inputs,

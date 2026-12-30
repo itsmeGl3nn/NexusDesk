@@ -13,4 +13,12 @@ const sql = postgres(database, {
   connect_timeout: 6,
   ssl: 'verify-full',
 });
-Deno.serve(createApi(sql, Deno.env.get('NEXUS_WORKSPACE_ORIGIN')));
+declare const NEXUS_BUILD_REVISION: string;
+const api = createApi(sql, Deno.env.get('NEXUS_WORKSPACE_ORIGIN'));
+Deno.serve(async request => {
+  const response = await api(request);
+  if (response.ok && new URL(request.url).pathname.endsWith('/ping')) {
+    response.headers.set('x-nexusdesk-revision', NEXUS_BUILD_REVISION);
+  }
+  return response;
+});

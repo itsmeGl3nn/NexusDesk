@@ -6,7 +6,7 @@
 
 Two messages arrive together. One customer needs a report export. Another says, “All 12 agents are offline and customers are waiting.” Which case would you pick up first, and what would you tell a supervisor?
 
-Use **Team locked out** in the public sample. Select each insight to show the words behind it. Then switch to **Report export** to show how the recommendation changes. These are synthetic examples with fixed explanations. The public page works without a model call.
+Create two fictional tickets named **Team locked out** and **Report export** in the [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Use the public page to explain each capability. The beta has AI disabled, so use the worked example below to explain how the private service scores risk.
 
 The lockout illustrates how a case can reach **81 out of 100**.
 
@@ -34,6 +34,6 @@ This example assumes no trend adjustment and no previous case with a matching su
 
 **What happens when the model is wrong or slow?** The [Python service](../ai-service/app/services/openai_service.py) asks for structured output. The TypeScript backend validates the fields again, accepts partial results and records successful analysis separately from the human edit. A timeout can leave analysis unavailable while preserving the ticket. Validation catches malformed output. Accuracy still needs evaluation with representative cases.
 
-**What can you demonstrate without credits?** Use the public examples and the authenticated ticket workflow with AI disabled. Use the [escalation tests](../ai-service/tests/test_escalation.py) for controlled comparisons of rising frustration, approaching deadlines and repeat issues. The signed-in panel shows escalation assessments when available. The separate priority and sentiment explanations in the public sample illustrate backend capabilities.
+**What can you demonstrate without credits?** Use fictional guest tickets or the authenticated ticket workflow with AI disabled. Use the [escalation tests](../ai-service/tests/test_escalation.py) for controlled comparisons of rising frustration, approaching deadlines and repeat issues. The signed-in panel shows escalation assessments when available.
 
 **Where is the boundary of the product?** Calls are simulated. Reply drafting and general chat are internal service endpoints. The system does not automatically send replies, route calls or continuously rescore tickets between edits.
