@@ -53,7 +53,7 @@ test('accept only the reviewed guest baseline and ordered upgrades before Edge d
   assert.throws(() => checkHistory(rows, false));
 });
 
-test('the staged site must serve the tested files and a matching, AI-off backend', async () => {
+test('the staged site must serve the tested files and a matching backend with automatic AI disabled', async () => {
   const revision = 'a'.repeat(40);
   const files = new Map([['/index.html', Buffer.from('home')], ['/assets/main.js', Buffer.from('app')]]);
   const get = async (path, headers, options) => {
@@ -67,6 +67,9 @@ test('the staged site must serve the tested files and a matching, AI-off backend
     return new Response(files.get(path) ?? 'home');
   };
   await checkCandidate(get, files, revision);
+  await checkCandidate((path, ...args) => path === '/api/ping'
+    ? Response.json({status:'ok', database:'supabase', aiEnabled:true, aiMode:'manual'},
+      {headers:{'x-nexusdesk-revision':revision}}) : get(path, ...args), files, revision);
   await assert.rejects(checkCandidate(get, files, 'b'.repeat(40)), /revision mismatch/);
   for (const [path, result] of [
     ['/', new Response('NOT_FOUND', { status: 404 })],

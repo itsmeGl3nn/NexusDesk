@@ -1,69 +1,43 @@
 import type postgres from 'postgres';
 import { z } from 'zod';
-import { cases, dataset, exampleFixes, type CaseId } from './showcaseCases';
+import { ticketIdSchema } from '../module/ticket/ticket.schema';
+import { HttpError, openGuest, reserve } from './db';
 import { buildPrompt, type Generate } from './showcaseProvider';
 
-export type ShowcaseOptions = { generate?: Generate; mock?: boolean };
-type Hit = {id: string; subject: string; body: string; code_match: boolean;
-  vector_rank: string | null; keyword_rank: string | null};
+export type ShowcaseOptions = { generate?: Generate };
+const request = z.strictObject({ ticketId: ticketIdSchema, updatedAt: z.iso.datetime() });
+const draft = z.strictObject({ reply: z.string().trim().min(1).max(2000) });
 
-const draft = z.strictObject({
-  reply: z.string().trim().max(2000),
-  insufficientEvidence: z.boolean(),
-  sourceIds: z.array(z.string()).max(3),
-});
-
-function matchReason(row: Hit) {
-  if (row.code_match) return 'Exact error code';
-  if (row.vector_rank && row.keyword_rank) return 'Keywords and meaning';
-  return row.vector_rank ? 'Similar meaning' : 'Matching keywords';
-}
-
-export async function runShowcase(pool: postgres.Sql, caseId: CaseId, options: ShowcaseOptions) {
-  const sample = cases[caseId];
-  const approved: string[] = sample.approved;
-  const insufficient = {caseId, mode: 'insufficient', reply: null, sources: [], sourceIds: []};
-  if (!approved.length) return insufficient;
-  const fallback = {
-    caseId, mode: 'example', reply: sample.example, sourceIds: approved,
-    sources: approved.map(id => ({id, ...exampleFixes[id], reason: 'Sample resolution'})),
-  };
-  if (!options.generate) return fallback;
-  const name = options.mock ? 'mock-' + dataset : dataset;
-  const transaction = <T>(operation: (tx: postgres.TransactionSql) => Promise<T>) =>
-    pool.begin(async tx => {
-      await tx`set local role nexus_showcase`;
-      await tx`set local statement_timeout = '3s'`;
-      return operation(tx);
-    });
-  try {
-    const rows = await transaction(tx => tx<Hit[]>`select * from nexus.showcase_search(${caseId},${name})
-      order by final_rank limit 3`);
-    if (!rows.length) return fallback;
-    const sources = rows.filter(r => approved.includes(r.id)).map(r =>
-      ({id:r.id, subject:r.subject, body:r.body, reason:matchReason(r)}));
-    if (!sources.length) return insufficient;
-
-    const prompt = buildPrompt(sample.subject + '\n' + sample.body, sources.map(({id,body}) => ({id,body})));
-    if (new TextEncoder().encode(prompt).length > 3500) return fallback;
-    // Claim and commit both counters before starting the only paid operation.
-    const [slot] = await transaction(tx => tx`select * from nexus.showcase_claim(${caseId},${name})`);
-    if (!slot || !['cached','claimed'].includes(slot.state)) return fallback;
-    const cached = slot.state === 'cached';
-    const result = draft.parse(cached ? slot.cached_result : await options.generate(prompt, AbortSignal.timeout(8000)));
-    if (result.insufficientEvidence) return insufficient;
-    const {reply, sourceIds} = result;
-    // Only the UI may render fix references from validated sourceIds.
-    if (/\bfix[-\s]*\d+/i.test(reply)) return fallback;
-    if (!reply || !sourceIds.length || !sourceIds.every(id => sources.some(s => s.id === id))) return fallback;
-    if (!cached) {
-      const [saved] = await transaction(tx => tx`select nexus.showcase_finish(
-        ${caseId},${name},${slot.day_key}::date,${tx.json(result)}) as ok`);
-      if (!saved?.ok) return fallback;
+export async function runShowcase(pool: postgres.Sql, token: string, body: unknown, { generate }: ShowcaseOptions) {
+  const { ticketId, updatedAt } = request.parse(body);
+  const ready = await pool.begin(async tx => {
+    await tx`set local role nexus_guest`;
+    await tx`set local statement_timeout = '5s'`;
+    await tx`set local time zone 'UTC'`;
+    const actor = await openGuest(tx, token, false);
+    const [ticket] = await tx`select subject, description, status, resolution, updated_at
+      from nexus.tickets where tenant_id = ${actor.tenant_id} and id = ${ticketId}`;
+    if (!ticket) throw new HttpError(404, 'Ticket not found in this workspace.');
+    if (ticket.updated_at.toISOString() !== updatedAt) {
+      throw new HttpError(409, 'Ticket changed. Refresh and review it before drafting.');
     }
-    return {caseId, mode: cached ? 'cached' : 'live', sources, reply, sourceIds: [...new Set(sourceIds)]};
+    if (!generate) throw new HttpError(503, 'AI drafts are disabled for this workspace.');
+    const input = buildPrompt(ticket.subject, ticket.description, ticket.status, ticket.resolution);
+    if (new TextEncoder().encode(input).length > 16000) {
+      throw new HttpError(413, 'This ticket is too long for an AI draft. Shorten the ticket text first.');
+    }
+
+    // Commit all limits before provider I/O. No ticket text or draft enters a shared cache.
+    await reserve(tx, 'showcase:minute', 4, 'minute');
+    await reserve(tx, 'showcase:day', 10, 'day');
+    await reserve(tx, 'workspace:draft:' + actor.id, 2, 'minute');
+    return { generate, input };
+  });
+
+  try {
+    const { reply } = draft.parse(await ready.generate(ready.input, AbortSignal.timeout(15000)));
+    return { ticketId, updatedAt, reply };
   } catch {
-    // Do not expose provider errors, data, credentials or reservation state.
-    return fallback;
+    throw new HttpError(502, 'OpenAI could not generate a draft. Please try again later.');
   }
 }

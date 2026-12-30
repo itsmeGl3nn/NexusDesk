@@ -6,7 +6,7 @@
 
 Two messages arrive together. One customer needs a report export. Another says, “All 12 agents are offline and customers are waiting.” Which case would you pick up first, and what would you tell a supervisor?
 
-Create two fictional tickets named **Team locked out** and **Report export** in the [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Guest tickets never trigger AI. Use this example to explain how the private service scores risk.
+Create two fictional tickets named **Team locked out** and **Report export** in the [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Saving a guest ticket never triggers AI. Use this example to explain how the private service scores risk.
 
 The lockout illustrates how a case can reach **81 out of 100**.
 
@@ -22,11 +22,9 @@ This example assumes no trend adjustment and no previous case with a matching su
 
 ## Try the AI demo
 
-Open **AI demo** and try the payment case. E4021 and E40210 describe different failures. A whole-code match moves the correct fix ahead of similar wording. Select **Show suggested reply**, then follow a source link to check the advice. Switch to the phone case to explore account recovery. The bicycle parking question has no approved sources, so the demo declines to draft an answer.
+Open **AI demo** and select **Team locked out**. If the workspace is empty, **Create practice ticket** saves an export issue you can use instead. Use fictional details only. When [drafting is enabled](public-deployment.md#optional-live-showcase), review the displayed text and choose **Draft reply**. Check whether the reply acknowledges the impact and asks for a useful detail without promising a fix.
 
-The sample library contains 16 fixes. Search retrieves up to ten candidates per list. A first-place result contributes 1/61 to its fused score, and a second-place result contributes 1/62. After exact-code ranking, the demo limits evidence to approved fixes in the first three results. The labels are curated for these examples. They do not demonstrate performance on arbitrary customer messages.
-
-**Generated now** means a fresh response. **Saved AI draft** means another request already generated the answer that UTC day. **Prewritten example** uses hand-selected sources and makes no claim about live rankings. Nothing gets sent to a customer.
+Resolve the ticket in **Tickets** and add the steps that worked. Return to **AI demo** and request another draft. Compare the reply with the saved resolution. No draft goes to a customer. Switching tickets clears the previous draft.
 
 ## What to show next
 
@@ -44,4 +42,4 @@ The sample library contains 16 fixes. Search retrieves up to ten candidates per 
 
 **What can you demonstrate without credits?** Use fictional guest tickets or the authenticated ticket workflow with AI disabled. Use the [escalation tests](../ai-service/tests/test_escalation.py) for controlled comparisons of rising frustration, approaching deadlines and repeat issues. The signed-in panel shows escalation assessments when available.
 
-**Where is the boundary of the product?** Calls are simulated. Reply drafting and general chat are internal service endpoints. The system does not automatically send replies, route calls or continuously rescore tickets between edits.
+**Where is the boundary of the product?** Calls are simulated. Guest replies require an explicit request. General chat is an internal service endpoint. The system does not automatically send replies, route calls or continuously rescore tickets between edits.

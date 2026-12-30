@@ -37,7 +37,7 @@ for (const file of await readdir(outDir, { recursive: true, withFileTypes: true 
     throw new Error('Unexpected public output type');
   }
   const body = await readFile(join(file.parentPath, file.name), 'utf8');
-    if (/OPENAI_API_KEY|SHOWCASE_OPENAI_KEY|AI_SERVICE_TOKEN|SUPABASE_(?:SERVICE_ROLE_KEY|DB_URL)|postgres(?:ql)?:\/\/|sk-[\w-]{30,}|\/auth\/(?:login|refresh)|nexusdesk\.trial\.v1|Team locked out|Maya Chen/.test(body)) {
+    if (/OPENAI_API_KEY|SHOWCASE_OPENAI_KEY|AI_SERVICE_TOKEN|SUPABASE_(?:SERVICE_ROLE_KEY|DB_URL)|postgres(?:ql)?:\/\/|sk-[\w-]{30,}|\/auth\/(?:login|refresh)|nexusdesk\.trial\.v1|Team locked out|Maya Chen|Payment failed with E4021|Prewritten example/.test(body)) {
     throw new Error('The public output failed the credential and authentication check');
   }
 }

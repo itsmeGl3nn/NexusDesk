@@ -74,16 +74,8 @@ export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-
       const body = await readBody(request);
       if (start) z.strictObject({}).parse(body);
       if (method === 'POST' && path === '/showcase' && token) {
-        if (url.search) throw new HttpError(400, 'Select one sample case.');
-        const { caseId } = z.strictObject({caseId: z.enum(['payment', 'signin', 'unknown'])}).parse(body);
-        // Authenticate before reading shared results. Never hold a guest
-        // transaction open across provider I/O or pass its contents to AI.
-        await pool.begin(async tx => {
-          await tx`set local role nexus_guest`;
-          await tx`set local statement_timeout = '5s'`;
-          await openGuest(tx, token, false);
-        });
-        return json(await runShowcase(pool, caseId, showcase));
+        if (url.search) throw new HttpError(400, 'Choose a workspace ticket.');
+        return json(await runShowcase(pool, token, body, showcase));
       }
       return await pool.begin(async tx => {
         await tx`set local role nexus_guest`;
@@ -92,12 +84,13 @@ export function createApi(pool: postgres.Sql, publicOrigin = 'https://nexusdesk-
           await tx`select 1 from nexus.tickets limit 0`;
           const [policy] = await tx`select nexus.guest_session_seconds() as seconds`;
           if (policy?.seconds !== 86400) throw new HttpError(503, 'Guest policy unavailable.');
-          return json({ status: 'ok', database: 'supabase', aiEnabled: false });
+          return json({ status: 'ok', database: 'supabase', aiEnabled: Boolean(showcase.generate),
+            ...(showcase.generate && { aiMode: 'manual' }) });
         }
         const key = token ?? randomBytes(32).toString('hex');
         const actor = await openGuest(tx, key, !token);
         if (start) {
-          return json({ id: actor.id, name: 'Guest', role: 'supervisor' }, 200,
+          return json({ id: actor.id, name: 'Guest', role: 'supervisor', draftsEnabled: Boolean(showcase.generate) }, 200,
             token ? undefined : key + '; Max-Age=86400');
         }
         if (method === 'DELETE' && path === '/workspace') {

@@ -6,17 +6,10 @@ import { createTicketStore } from '../store/createTicketStore';
 
 type Guest = Pick<User, 'id' | 'name' | 'role'>;
 
-export type CaseId = 'payment' | 'signin' | 'unknown';
-export type ShowcaseResult = {
-  caseId: CaseId;
-  mode: 'live' | 'cached' | 'example' | 'insufficient';
-  reply: string | null;
-  sourceIds: string[];
-  sources: { id: string; subject: string; body: string; reason: string }[];
-};
+export type ShowcaseResult = Pick<Ticket, 'ticketId' | 'updatedAt'> & { reply: string };
 
-export function showcase(caseId: CaseId) {
-  return request<ShowcaseResult>('POST', '/showcase', { caseId });
+export function showcase({ ticketId, updatedAt }: Ticket) {
+  return request<ShowcaseResult>('POST', '/showcase', { ticketId, updatedAt });
 }
 
 // Only the HttpOnly cookie survives navigation. No browser database, AWS
@@ -68,7 +61,7 @@ const calls: typeof import('../services/callService') = {
 };
 
 async function connect() {
-  const user = await request<Guest>('POST', '/workspace', {});
+  const user = await request<Guest & { draftsEnabled: boolean }>('POST', '/workspace', {});
   if (!user.id || user.role !== 'supervisor') throw new Error('Cannot open this workspace.');
   return {
     trial: true,

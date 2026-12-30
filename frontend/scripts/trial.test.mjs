@@ -15,10 +15,14 @@ for (const store of ['localStorage', 'sessionStorage']) {
   const forbidden = new Proxy({}, { get(_, name) { unexpected.push(String(name)); throw Error('No browser records'); } });
   window[store] = globalThis[store] = forbidden;
 }
-const actor = { id: 'd9f06e0c-16d3-458a-a267-6164dea135f4', name: 'Guest', role: 'supervisor' };
+const actor = { id: 'd9f06e0c-16d3-458a-a267-6164dea135f4', name: 'Guest', role: 'supervisor', draftsEnabled: true };
 let online = true;
 let reply;
 const submissions = [];
+const updatedAt = '2026-12-30T12:00:00.000Z';
+const items = [];
+const first = {ticketId:'fe88ecec-53a6-4012-b4cd-6fa5148b4b30',updatedAt};
+const second = {ticketId:'0425f624-94c8-4ceb-8821-f4879b577e74',updatedAt};
 globalThis.fetch = window.fetch = async (path, options) => {
   const { method, credentials, headers } = options;
   assert.equal(credentials, 'same-origin');
@@ -26,7 +30,11 @@ globalThis.fetch = window.fetch = async (path, options) => {
   requests.push(method + ' ' + path);
   if (!online) return Response.json({ message: 'Database is unavailable.' }, { status: 503 });
   if (path === '/api/workspace' && method === 'POST') return Response.json(actor);
-  if (path.startsWith('/api/tickets?')) return Response.json({ items: [], nextToken: null });
+  if (path.startsWith('/api/tickets?')) return Response.json({ items, nextToken: null });
+  if (path === '/api/ticket' && method === 'POST') {
+    items.push({...JSON.parse(options.body), ...first, status:'open'});
+    return Response.json(items[0], {status:201});
+  }
   if (path === '/api/showcase' && method === 'POST') {
     submissions.push(JSON.parse(options.body));
     return new Promise(resolve => { reply = data => resolve(Response.json(data)); });
@@ -57,11 +65,12 @@ try {
         import { createRoot } from 'react-dom/client';
         import { MemoryRouter } from 'react-router-dom';
         import TrialApp from './src/trial/TrialApp';
-        import Showcase from './src/trial/Showcase';
         export { openWorkspace } from './src/trial/createTrial';
         export { act } from 'react';
         const root = createRoot(document.getElementById('root'));
-        export const demo = () => root.render(<Showcase />);
+        export const demo = () => root.render(
+          <MemoryRouter key="demo" basename="/try" initialEntries={['/try/showcase']}><TrialApp /></MemoryRouter>
+        );
         export const render = () => root.render(
           <MemoryRouter basename="/try" initialEntries={['/try/tickets']}><TrialApp /></MemoryRouter>
         );
@@ -98,30 +107,38 @@ try {
     target.click();
   });
   assert.equal(submissions.length,0);
-  const action = 'Show suggested reply';
-  await click(action);
-  assert.ok([...document.querySelectorAll('button')].some(b => b.disabled && b.textContent.includes('Checking')));
-  await click('Checking past fixes');
-  assert.deepEqual(submissions,[{caseId:'payment'}]);
-  await click('I changed phones');
-  await act(async () => reply({caseId:'payment',mode:'live',reply:'old draft',sourceIds:[],sources:[]}));
+  assert.match(document.body.textContent,/No tickets yet/);
+  assert.doesNotMatch(document.body.textContent,/E4021|bicycle parking|Prewritten example/);
+  await click('Create practice ticket');
+  assert.equal(items.length,1);
+  assert.match(document.body.textContent,/Missing rows in a monthly export/);
+  assert.match(document.body.textContent,/OpenAI/);
+  items.push({...second,subject:'New request',description:'Import question',status:'open'});
+  await click('Refresh tickets');
+  assert.equal(submissions.length,0);
+  await click('Draft reply');
+  await click('Drafting');
+  assert.deepEqual(submissions,[first]);
+  await click('New request');
+  await act(async () => reply({...first,reply:'old draft'}));
   assert.doesNotMatch(document.body.textContent,/old draft/);
-  assert.equal(submissions.length,1);
-  for (const [mode,label] of [['live','Generated now'],['cached','Saved AI draft'],['example','Prewritten example']]) {
-    await click(action);
-    assert.deepEqual(submissions.at(-1),{caseId:'signin'});
-    await act(async () => reply({caseId:'signin',mode,reply:'Use your recovery code.',sourceIds:['fix-04'],
-      sources:[{id:'fix-04',subject:'Phone',body:'Use recovery',reason:'Similar meaning'}]}));
-    assert.ok(document.body.textContent.includes(label));
-    assert.ok(document.querySelector('a[href="#fix-04"]'));
-    assert.ok(document.getElementById('fix-04'));
-  }
-  await click('bicycle parking');
-  await click(action);
-  await act(async () => reply({caseId:'unknown',mode:'insufficient',reply:null,sourceIds:[],sources:[]}));
-  assert.match(document.body.textContent,/Insufficient evidence/);
-  assert.doesNotMatch(document.body.textContent,/Use your recovery code|Send reply/);
-  assert.equal(document.querySelectorAll('input, textarea').length,0);
+  await click('Draft reply');
+  assert.deepEqual(submissions.at(-1),second);
+  await act(async () => reply({...first,reply:'wrong ticket'}));
+  assert.match(document.body.textContent,/does not match/);
+  assert.doesNotMatch(document.body.textContent,/wrong ticket/);
+  await click('Draft reply');
+  await act(async () => reply({...second,reply:'Which file format are you importing?'}));
+  assert.match(document.body.textContent,/Which file format/);
+  assert.doesNotMatch(document.body.textContent,/Send reply|Prewritten/);
+  await click('Missing rows');
+  assert.doesNotMatch(document.body.textContent,/Which file format/);
+  actor.draftsEnabled = false;
+  await act(async () => {
+    window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
+  });
+  assert.match(document.body.textContent,/AI drafting is off/);
+  assert.doesNotMatch(document.body.textContent,/Draft reply/);
   await act(unmount);
   assert.deepEqual(unexpected, []);
   console.log('PASS same-origin guest API, empty queue, reload, outage and browser storage isolation');
