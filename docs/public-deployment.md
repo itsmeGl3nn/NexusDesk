@@ -42,10 +42,16 @@ The [release script](../scripts/release-guest.sh) stages the verified build with
 
 After promotion Chrome checks the public URL at desktop and phone widths. On failure the workflow attempts to restore the previous frontend only if the failed candidate owns the domain. Compatible schema and Edge changes remain in place. Repair a backend fault with a reviewed forward release. Inspect the Actions summary and deployment history when recovery fails.
 
+## Scheduled health check
+
+The [health workflow](../.github/workflows/health.yml) sends one read-only request to [the public API](https://nexusdesk-ebon.vercel.app/api/ping) at 00:17, 06:17, 12:17 and 18:17 UTC. It runs only in the public NexusDesk repository. It uses no secrets, checkout, deployment, guest session or model calls. A timeout, redirect, unexpected response or enabled guest AI fails the run.
+
+After the workflow reaches `main`, open [Actions](https://github.com/itsmeGl3nn/NexusDesk/actions/workflows/health.yml) to see results or select **Run workflow** for a manual check. Four scheduled checks per day add at most 124 requests in a 31-day month. [GitHub can delay runs and disables public schedules after 60 days without repository activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). If that happens, select **Enable workflow** in Actions. Monitoring does not guarantee that Supabase will keep a free project active.
+
 ## Recovery record
 
 On December 29, 2026, a direct Git deployment of `c6d0f2c` skipped the public build. Vercel returned 404 for both the homepage and API. Supabase was independently inactive. Resuming Supabase and restoring [the previous prebuilt deployment](https://vercel.com/glenns-projects-bf06577d/nexusdesk/9tPBRPtd7PGoWAkuAKu9NENfeuYf) restored service. Both were cloud operations and created no Git commit. Its ten files matched a fresh public build from the checkout at recovery time.
 
-For a repeat outage, check the production alias and deployment source first. A successful root build can still serve 404. If the pages load but the API fails, check Supabase project health and the Edge Function. Wait for `ACTIVE_HEALTHY` after resuming. [Free projects can pause after low activity](https://supabase.com/docs/guides/platform/free-project-pausing). No artificial keepalive or paid upgrade is configured.
+For a repeat outage, check the production alias and deployment source first. A successful root build can still serve 404. If the pages load but the API fails, check Supabase project health and the Edge Function. Wait for `ACTIVE_HEALTHY` after resuming. [Free projects can pause after low activity](https://supabase.com/docs/guides/platform/free-project-pausing).
 
 Verify `/` and `/try/tickets` return the app, `/api/ping` returns 200 with AI disabled and `/api/tickets` with the `x-nexusdesk: workspace` header and no cookie returns 401. After releasing these guards, run `node frontend/scripts/verify-public.mjs https://nexusdesk-ebon.vercel.app` to check the 24-hour cookie and browser flows.
