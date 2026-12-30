@@ -54,11 +54,11 @@ try {
     assert.equal(repo.target, '_blank');
     assert.match(repo.rel, /noopener/);
   }
-  assert.deepEqual(links(), ['/try/tickets', '/try/tickets']);
-  assert.doesNotMatch(document.body.textContent, /sample|Team locked out|Maya Chen|\/100|sign in|log in/i);
+  assert.deepEqual(links(), ['/try/tickets', '/try/showcase', '/try/tickets']);
+  assert.doesNotMatch(document.body.textContent, /E4021|Team locked out|Maya Chen|\/100|sign in|log in/i);
   assert.match(document.body.textContent, /Save and open ticket/);
   assert.match(document.body.textContent, /fictional details.*Supabase.*24 hours/);
-  assert.match(document.body.textContent, /AI assistance.*Off/);
+  assert.ok(document.querySelector('a[href="/try/showcase"]'));
   for (const name of ['customerName','customerEmail','subject','description']) {
     const field = document.querySelector('[name="' + name + '"]');
     assert.ok(field && field.hasAttribute('required'), name);

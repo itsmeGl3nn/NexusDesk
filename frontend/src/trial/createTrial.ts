@@ -6,6 +6,19 @@ import { createTicketStore } from '../store/createTicketStore';
 
 type Guest = Pick<User, 'id' | 'name' | 'role'>;
 
+export type CaseId = 'payment' | 'signin' | 'unknown';
+export type ShowcaseResult = {
+  caseId: CaseId;
+  mode: 'live' | 'cached' | 'example' | 'insufficient';
+  reply: string | null;
+  sourceIds: string[];
+  sources: { id: string; subject: string; body: string; reason: string }[];
+};
+
+export function showcase(caseId: CaseId) {
+  return request<ShowcaseResult>('POST', '/showcase', { caseId });
+}
+
 // Only the HttpOnly cookie survives navigation. No browser database, AWS
 // tokens, Supabase credentials or pre-populated records are used here.
 async function request<T>(method: string, path: string, body?: unknown, version?: string): Promise<T> {

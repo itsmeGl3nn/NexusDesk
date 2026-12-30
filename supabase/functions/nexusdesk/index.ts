@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { createApi } from '../../../backend/src/demo/router.ts';
+import { provider } from '../../../backend/src/demo/showcaseProvider.ts';
 
 // Supabase supplies the database URL to the Edge runtime. Vercel and the
 // browser only need the URL of this function. Scope every query in createApi.
@@ -14,7 +15,7 @@ const sql = postgres(database, {
   ssl: 'verify-full',
 });
 declare const NEXUS_BUILD_REVISION: string;
-const api = createApi(sql, Deno.env.get('NEXUS_WORKSPACE_ORIGIN'));
+const api = createApi(sql, Deno.env.get('NEXUS_WORKSPACE_ORIGIN'), provider(key => Deno.env.get(key)));
 Deno.serve(async request => {
   const response = await api(request);
   if (response.ok && new URL(request.url).pathname.endsWith('/ping')) {

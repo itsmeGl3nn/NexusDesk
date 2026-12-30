@@ -32,6 +32,7 @@ jobs:
       - run: npm ci --prefix backend
       - run: npm --prefix backend run typecheck
       - run: npm --prefix backend test
+      - run: node --test backend/scripts/showcase-data.test.mjs backend/scripts/showcase-provider.test.mjs
       - run: npm --prefix backend run build
       - run: npm --prefix backend run build:edge
       - run: npm ci --prefix frontend
@@ -48,6 +49,9 @@ jobs:
           NEXUS_TEST_DATABASE_URL=$(npx --yes supabase@3.7.0 status --output json | jq -er '.DB_URL')
           export NEXUS_TEST_DATABASE_URL
           npm --prefix backend run test:guest
+          node backend/scripts/showcase-data.mjs seed --mock
+          node backend/scripts/showcase-data.mjs evaluate --mock
+          node backend/scripts/showcase.test.mjs
           project=$(node frontend/scripts/build-public.mjs)
           node frontend/scripts/verify-public.mjs "$project"
           echo "output=$project/.vercel/output" >> "$GITHUB_OUTPUT"

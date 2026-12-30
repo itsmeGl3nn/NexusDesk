@@ -6,7 +6,7 @@
 
 Two messages arrive together. One customer needs a report export. Another says, “All 12 agents are offline and customers are waiting.” Which case would you pick up first, and what would you tell a supervisor?
 
-Create two fictional tickets named **Team locked out** and **Report export** in the [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Use the public page to explain each capability. The beta has AI disabled, so use the worked example below to explain how the private service scores risk.
+Create two fictional tickets named **Team locked out** and **Report export** in the [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets). Guest tickets never trigger AI. Use this example to explain how the private service scores risk.
 
 The lockout illustrates how a case can reach **81 out of 100**.
 
@@ -19,6 +19,14 @@ The lockout illustrates how a case can reach **81 out of 100**.
 | **Total** | **81** |
 
 This example assumes no trend adjustment and no previous case with a matching subject. The [scoring rules](../ai-service/app/agents/escalation_agent.py) also account for rising or falling frustration, overdue deadlines and repeat issues. The score helps staff prioritize work. It does not estimate a probability. Active ticket edits trigger reassessment when the AI service is available.
+
+## Try the AI demo
+
+Open **AI demo** and try the payment case. E4021 and E40210 describe different failures. A whole-code match moves the correct fix ahead of similar wording. Select **Show suggested reply**, then follow a source link to check the advice. Switch to the phone case to explore account recovery. The bicycle parking question has no approved sources, so the demo declines to draft an answer.
+
+The sample library contains 16 fixes. Search retrieves up to ten candidates per list. A first-place result contributes 1/61 to its fused score, and a second-place result contributes 1/62. After exact-code ranking, the demo limits evidence to approved fixes in the first three results. The labels are curated for these examples. They do not demonstrate performance on arbitrary customer messages.
+
+**Generated now** means a fresh response. **Saved AI draft** means another request already generated the answer that UTC day. **Prewritten example** uses hand-selected sources and makes no claim about live rankings. Nothing gets sent to a customer.
 
 ## What to show next
 

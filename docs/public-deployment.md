@@ -1,6 +1,6 @@
 # NexusDesk public beta
 
-The [homepage](https://nexusdesk-ebon.vercel.app/) and [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets) use a dedicated Vercel build. An allowlisted same-origin API rewrite connects to the Supabase Edge Function. The guest workspace starts empty. Use fictional information only. AI is off. No AWS or OpenAI keys belong in this release.
+The [homepage](https://nexusdesk-ebon.vercel.app/) and [guest workspace](https://nexusdesk-ebon.vercel.app/try/tickets) use a dedicated Vercel build. An allowlisted same-origin API rewrite connects to the Supabase Edge Function. The guest workspace starts empty. Use fictional information only. Guest ticket AI stays off. The separate sample showcase defaults to prewritten examples. Keep secrets out of Vercel frontend assets, Git and CI.
 
 The Supabase beta supersedes the tab-only trial in the December 21 landing plan. The secure HttpOnly cookie grants access across tabs in the same browser profile. The database enforces a fixed 24-hour window from creation, including for old cookies. Reloading cannot extend it. A legacy expired cookie may require **Retry** once. **Delete workspace** removes the data while access is valid. Clearing cookies or reaching the deadline only ends access. Expired data remains stored pending a separately approved retention policy.
 
@@ -15,20 +15,39 @@ npm ci --prefix backend
 npm ci --prefix frontend
 npm --prefix backend run typecheck
 npm --prefix backend test
+node --test backend/scripts/showcase-data.test.mjs backend/scripts/showcase-provider.test.mjs
 npm --prefix backend run build:edge
 npm --prefix frontend test
 npm --prefix frontend run build
 node --test scripts/release.test.mjs
 npx --yes supabase@3.7.0 start
-npx --yes supabase@3.7.0 db push
+npx --yes supabase@3.7.0 db push --local
 npx --yes supabase@3.7.0 test db
 $env:NEXUS_TEST_DATABASE_URL = (npx --yes supabase@3.7.0 status --output json | ConvertFrom-Json).DB_URL
 npm --prefix backend run test:guest
+node backend/scripts/showcase-data.mjs seed --mock
+node backend/scripts/showcase-data.mjs evaluate --mock
+node backend/scripts/showcase.test.mjs
 $project = node frontend/scripts/build-public.mjs
 node frontend/scripts/verify-public.mjs $project
 ```
 
 The ordinary Vite build includes the authenticated app. Only the [public build](../frontend/scripts/build-public.mjs) produces the guest-only Vercel output under ignored `tmp/`. The local browser test uses the shared Node handler and exercises ticket creation, editing, notes, simulated calls, audit and deletion. Hosted checks use disposable empty workspaces and write no tickets.
+
+## Optional live showcase
+
+Release with live mode disabled first. The fallback and all automated checks work without an API key. Use a disposable local Supabase database for mock tests. The quota test refuses existing showcase usage and clears its own reservations. Keep mock data off the hosted database.
+
+1. Create a dedicated [OpenAI API key](https://platform.openai.com/api-keys) and confirm billing, model access and an **enforced USD 1 monthly limit** on the dedicated project or key. A budget alert alone is insufficient. [Enforcement may lag](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform). If the ceiling is unavailable, keep seeding and generation off. The confirmation flags are operator attestations. NexusDesk cannot read your account's limit.
+2. After migration, give an operator-only database login permission to set role `nexus_showcase_seed`. Use a verified TLS Postgres URL without query parameters in the operator's private `SHOWCASE_SEED_DATABASE_URL`. Use the same Supabase database as the Edge Function. Never use this login in the browser. Set `SHOWCASE_OPENAI_KEY`, `SHOWCASE_SPEND_LIMIT_CONFIRMED=true` and `SHOWCASE_SEED_ENABLED=true` only in that operator process. Do not paste secrets into command history.
+3. Run `node backend/scripts/showcase-data.mjs seed --live` once. It embeds 16 synthetic fixes and 12 queries with `text-embedding-3-small` in four batches. The script skips unchanged datasets. It writes only after all batches succeed. Run `node backend/scripts/showcase-data.mjs evaluate --live` to compare keyword, dense, fused and final results from stored vectors without model calls. Remove the operator secrets and disable seeding after use.
+4. Review the ten answerable queries using Recall@3 and MRR@3 before filtering for approved sources. Inspect both unanswerable cases separately. Confirm payment and sign-in each have an approved source in the top three. Report regressions and sample size. Mock vectors only test the plumbing.
+5. In [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets), set the dedicated `SHOWCASE_OPENAI_KEY` and `SHOWCASE_SPEND_LIMIT_CONFIRMED=true`. Set `SHOWCASE_ENABLED=true` last. The server uses `gpt-6-luna` with structured output, a 500-token output limit and an eight-second timeout. No browser model selection or text input is accepted.
+6. Try a single case in two sessions. Expect **Generated now** then **Saved AI draft**. Confirm the second request and the unrelated case consume no new provider calls. A failed first attempt leaves that case on prewritten answers for the day. If the attempt crossed midnight, retry verification with a fresh UTC window.
+
+The app reserves at most four paid attempts per UTC minute and ten per UTC day across indexing and generation. The two answerable cases each allow one generation attempt per UTC day across all users. Failed calls count and never retry automatically. Inspect the two `showcase:minute` and `showcase:day` rows in `nexus.rate_buckets` with operator access. Keep their values intact. The health field `aiEnabled: false` refers to guest tickets. It is independent of the sample switch.
+
+**Rollback** — Set `SHOWCASE_ENABLED=false`, disable operator seeding and remove the dedicated key from Edge secrets. Revoke the key in OpenAI if necessary. Confirm the payment case shows **Prewritten example**. Manual guest work remains available.
 
 ## Release setup
 
