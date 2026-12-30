@@ -33,7 +33,7 @@ test('only a verified push can release the guest build', () => {
   }
 });
 
-test('only the reviewed upgrade is allowed and must finish before Edge deploys', () => {
+test('accept only the reviewed guest baseline and ordered upgrades before Edge deploys', () => {
   const rows = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort()
     .map(f => ({ local: f.slice(0, 14), remote: f.slice(0, 14) }));
   checkHistory(rows, true);
@@ -41,6 +41,14 @@ test('only the reviewed upgrade is allowed and must finish before Edge deploys',
   rows.at(-1).remote = '';
   checkHistory(rows, false);
   assert.throws(() => checkHistory(rows, true));
+  rows.at(-2).remote = '';
+  checkHistory(rows, false);
+  assert.throws(() => checkHistory(rows, true));
+  rows.at(-1).remote = rows.at(-1).local;
+  assert.throws(() => checkHistory(rows, false), /Unexpected migration history/);
+  rows.at(-1).remote = '';
+  rows[1].remote = '';
+  assert.throws(() => checkHistory(rows, false), /Unexpected migration history/);
   rows[0].remote = '';
   assert.throws(() => checkHistory(rows, false));
 });

@@ -10,7 +10,14 @@ const versions = ['20261221080529', '20261221080658', '20261229234402', '2026123
 export function checkHistory(rows, applied) {
   assert.deepEqual(rows.map(row => row.local), versions, 'Unexpected local migration or remote drift');
   const remote = rows.map(row => row.remote);
-  if (!applied && remote.at(-1) === '') remote.pop();
+  // The hosted guest baseline already has core and guest_workspaces.
+  // Only these two reviewed upgrades may be pending, in order.
+  if (!applied) {
+    for (const version of ['20261230120000', '20261229234402']) {
+      if (versions[remote.length - 1] !== version || remote.at(-1) !== '') break;
+      remote.pop();
+    }
+  }
   assert.deepEqual(remote, versions.slice(0, remote.length), 'Unexpected migration history');
 }
 
