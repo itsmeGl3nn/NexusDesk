@@ -18,6 +18,15 @@ deployment_id() {
     jq -er --arg project "$VERCEL_PROJECT_ID" \
       'select(.projectId == $project and .target == "production" and .readyState == "READY") | .id | select(startswith("dpl_"))'
 }
+# CLI 68.3.0 looks up /v2/user for both commands, which project tokens cannot read.
+route_production() {
+  local path=$1
+  curl --fail --silent --show-error --max-time 120 --request POST \
+    -H "Authorization: Bearer $VERCEL_TOKEN" -H 'Content-Type: application/json' \
+    --data '{}' --output /dev/null \
+    --write-out 'Vercel traffic update returned HTTP %{http_code}\n' \
+    "https://api.vercel.com/$path?teamId=$VERCEL_ORG_ID"
+}
 wait_for_domain() {
   for attempt in {1..12}; do
     if [[ "$(deployment_id "$PUBLIC_URL")" == "$1" ]]; then return 0; fi
@@ -52,7 +61,7 @@ case "$1" in
     current_head
     [[ "$(deployment_id "$PUBLIC_URL")" == "$PREVIOUS" ]]
     [[ "$(deployment_id "$STAGED_URL")" == "$CANDIDATE" ]]
-    vercel promote "$CANDIDATE" --timeout 2m --yes --token "$VERCEL_TOKEN"
+    route_production "v10/projects/$VERCEL_PROJECT_ID/promote/$CANDIDATE"
     wait_for_domain "$CANDIDATE"
     echo "Confirmed $CANDIDATE on the public domain" >> "$GITHUB_STEP_SUMMARY"
     ;;
@@ -61,7 +70,7 @@ case "$1" in
     for attempt in {1..12}; do
       live=$(deployment_id "$PUBLIC_URL")
       if [[ "$live" == "$CANDIDATE" ]]; then
-        vercel rollback "$PREVIOUS" --yes --token "$VERCEL_TOKEN"
+        route_production "v1/projects/$VERCEL_PROJECT_ID/rollback/$PREVIOUS"
         wait_for_domain "$PREVIOUS"
         echo "Restored $PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
         exit 0

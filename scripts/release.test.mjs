@@ -83,19 +83,32 @@ test('the staged site must serve the tested files and a matching, AI-off backend
 });
 
 // Exercise the real shell branches with local substitutes for every remote operation.
-function rehearse(action, live, head = 'current') {
+function rehearse(action, live, head = 'current', post = 'ok') {
   const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
   const stub = `
     gh() { echo "$HEAD_TEST"; }
-    curl() { if [[ "$*" == *candidate.vercel.app* ]]; then echo dpl_new; else echo "$LIVE"; fi; }
+    curl() {
+      if [[ "$*" == *candidate.vercel.app* ]]; then echo dpl_new; return; fi
+      if [[ "$*" == *nexusdesk-ebon.vercel.app* ]]; then echo "$LIVE"; return; fi
+      [[ "$*" == *"--request POST"* && "$*" == *"Authorization: Bearer test"* && "$*" == *"--fail"* ]] || return 1
+      [[ "$*" == *"Content-Type: application/json"* && "$*" == *"--data {}"* ]] || return 1
+      local url="\${!#}"
+      echo "$url" >&2
+      if [[ "$POST_TEST" == denied ]]; then return 22; fi
+      if [[ "$POST_TEST" == pending ]]; then return 0; fi
+      case "$url" in
+        "https://api.vercel.com/v10/projects/prj_test/promote/dpl_new?teamId=team_test") LIVE=dpl_new ;;
+        "https://api.vercel.com/v1/projects/prj_test/rollback/dpl_old?teamId=team_test") LIVE=dpl_old ;;
+        *) return 1 ;;
+      esac
+    }
     jq() { cat; }
     sleep() { :; }
     vercel() {
-      echo "$1" >&2
-      case "$1" in
-        promote|rollback) LIVE="$2" ;;
-        deploy) echo "$STAGED_URL" ;;
-      esac
+      if [[ "$1" == deploy ]]; then echo "$STAGED_URL"; return; fi
+      # The pinned CLI requests /v2/user before promoting or rolling back.
+      echo 'Error: User not found. (404)' >&2
+      return 1
     }
     source scripts/release-guest.sh "$1"
   `;
@@ -104,22 +117,35 @@ function rehearse(action, live, head = 'current') {
     GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'current', GITHUB_EVENT_NAME: 'push',
     GITHUB_OUTPUT: '/dev/null', GITHUB_STEP_SUMMARY: '/dev/null', GITHUB_REPOSITORY: 'test/example',
     PUBLIC_URL: 'https://nexusdesk-ebon.vercel.app', STAGED_URL: 'https://candidate.vercel.app',
-    CANDIDATE: 'dpl_new', PREVIOUS: 'dpl_old', VERCEL_ORG_ID: 'test', VERCEL_PROJECT_ID: 'test', VERCEL_TOKEN: 'test',
+    CANDIDATE: 'dpl_new', PREVIOUS: 'dpl_old', VERCEL_ORG_ID: 'team_test', VERCEL_PROJECT_ID: 'prj_test',
+    VERCEL_TOKEN: 'test', POST_TEST: post,
   } });
   if (result.error) throw result.error;
   return result;
 }
 
-test('stop stale promotions and roll back only when the failed release owns the domain', () => {
+test('use project-scoped promotion and rollback without a user lookup', () => {
   for (const action of ['stage', 'promote']) {
     const result = rehearse(action, 'dpl_old');
     assert.equal(result.status, 0, result.stderr);
-    assert.notEqual(rehearse(action, 'dpl_old', 'newer').status, 0);
+    if (action === 'promote') assert.match(result.stderr, /promote\/dpl_new/);
   }
-  assert.notEqual(rehearse('promote', 'dpl_other').status, 0);
   const restored = rehearse('recover', 'dpl_new');
   assert.equal(restored.status, 0, restored.stderr);
-  assert.match(restored.stderr, /rollback/);
+  assert.match(restored.stderr, /rollback\/dpl_old/);
+  assert.notEqual(rehearse('promote', 'dpl_old', 'current', 'denied').status, 0);
+  assert.notEqual(rehearse('promote', 'dpl_old', 'current', 'pending').status, 0);
+});
+
+test('stop stale promotions and roll back only when the failed release owns the domain', () => {
+  for (const action of ['stage', 'promote']) {
+    const stale = rehearse(action, 'dpl_old', 'newer');
+    assert.notEqual(stale.status, 0);
+    assert.doesNotMatch(stale.stderr, /promote/);
+  }
+  const unrelated = rehearse('promote', 'dpl_other');
+  assert.notEqual(unrelated.status, 0);
+  assert.doesNotMatch(unrelated.stderr, /promote/);
   assert.doesNotMatch(rehearse('recover', 'dpl_other').stderr, /rollback/);
   assert.doesNotMatch(rehearse('recover', 'dpl_old').stderr, /rollback/);
 });
