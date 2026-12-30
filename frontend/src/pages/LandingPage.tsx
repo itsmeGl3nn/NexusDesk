@@ -1,8 +1,18 @@
 import { useEffect } from 'react'
-import { ArrowRight, ArrowUp } from 'lucide-react'
+import { ArrowRight, ArrowUp, Github } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import TicketIntake from '../components/landing/TicketIntake'
 import './landing.css'
+
+function GitHubLink() {
+  return (
+    <a className="github" href="https://github.com/itsmeGl3nn/NexusDesk"
+      target="_blank" rel="noopener noreferrer" aria-label="NexusDesk on GitHub (opens in a new tab)">
+      <Github size={19} aria-hidden="true" />
+      <span>GitHub</span>
+    </a>
+  )
+}
 
 export default function LandingPage({ signedIn }: { signedIn: boolean }) {
   const destination = signedIn ? '/dashboard' : '/try/tickets'
@@ -28,9 +38,12 @@ export default function LandingPage({ signedIn }: { signedIn: boolean }) {
           <a href="#ai">AI assistance</a>
           <a href="#handoff">Team workflow</a>
         </nav>
-        <Link className="action" to={destination} reloadDocument={!signedIn}>
-          {signedIn ? 'Dashboard' : 'Open workspace'} <ArrowRight aria-hidden="true" />
-        </Link>
+        <div className="header-actions">
+          <GitHubLink />
+          <Link className="action" to={destination} reloadDocument={!signedIn}>
+            {signedIn ? 'Dashboard' : 'Open workspace'} <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
       </header>
       <main>
         <TicketIntake signedIn={signedIn} />
@@ -74,6 +87,7 @@ export default function LandingPage({ signedIn }: { signedIn: boolean }) {
       </main>
       <footer className="wrap">
         <strong>NexusDesk</strong>
+        <GitHubLink />
         <a href="#top">Back to top <ArrowUp size={17} aria-hidden="true" /></a>
       </footer>
     </div>

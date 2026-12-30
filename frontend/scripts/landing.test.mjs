@@ -47,6 +47,13 @@ try {
 
   await act(() => render(false));
   assert.equal(text('h1'), 'What needs attention?');
+  for (const region of ['header', 'footer']) {
+    const repo = document.querySelector(region + ' a[href="https://github.com/itsmeGl3nn/NexusDesk"]');
+    assert.ok(repo, 'Missing GitHub link in ' + region);
+    assert.match(repo.getAttribute('aria-label'), /GitHub/);
+    assert.equal(repo.target, '_blank');
+    assert.match(repo.rel, /noopener/);
+  }
   assert.deepEqual(links(), ['/try/tickets', '/try/tickets']);
   assert.doesNotMatch(document.body.textContent, /sample|Team locked out|Maya Chen|\/100|sign in|log in/i);
   assert.match(document.body.textContent, /Save and open ticket/);
