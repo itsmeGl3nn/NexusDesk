@@ -6,7 +6,7 @@ import { localGuestApi } from '../../backend/scripts/local-guest.mjs';
 // Serve the exact public artifact and use the same guest API as Supabase Edge.
 // Binding loopback and the test database guard prevent remote writes.
 export async function previewGuest(project) {
-  const local = await localGuestApi();
+  const local = await localGuestApi({ isolatedDrafts: true });
   const config = JSON.parse(await readFile(join(project, '.vercel/output/config.json'), 'utf8'));
   const headers = config.routes.find(route => route.src === '/(.*)').headers;
   const server = await preview({
@@ -20,7 +20,12 @@ export async function previewGuest(project) {
           if (!req.url.startsWith('/api/')) return next();
           const origin = 'http://127.0.0.1:' + req.socket.localPort;
           try {
-            const api = local.create(origin);
+            const api = local.create(origin, {
+              generate: async body => {
+                const { subject } = JSON.parse(JSON.parse(body).input);
+                return { reply: 'Local draft for ' + subject };
+              },
+            });
             const response = await api(new Request(origin + req.url, {
               method: req.method, headers: req.headers,
               ...(!['GET', 'HEAD'].includes(req.method) && { body: req, duplex: 'half' }),

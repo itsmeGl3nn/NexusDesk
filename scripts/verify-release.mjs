@@ -32,12 +32,15 @@ export async function checkCandidate(get, files, revision) {
   }
   const ping = await get('/api/ping');
   assert.equal(ping.status, 200, 'Staged Supabase route');
-  assert.deepEqual(await ping.json(), { status: 'ok', database: 'supabase', aiEnabled: false });
+  const state = await ping.json();
+  assert.deepEqual(state, state.aiEnabled
+    ? { status: 'ok', database: 'supabase', aiEnabled: true, aiMode: 'manual' }
+    : { status: 'ok', database: 'supabase', aiEnabled: false });
   assert.equal(ping.headers.get('x-nexusdesk-revision'), revision, 'Edge revision mismatch');
   const denied = await get('/api/tickets', { 'x-nexusdesk': 'workspace' });
   assert.equal(denied.status, 401, 'Missing cookie must prevent ticket access');
   assert.match((await denied.json()).message, /Open a workspace/);
-  // No cookie and no case ID. This check must never spend a provider request.
+  // No cookie and no ticket ID. This check must never spend a provider request.
   const sample = await get('/api/showcase', {'x-nexusdesk':'workspace', 'content-type':'application/json'},
     {method:'POST', body:'{}'});
   assert.equal(sample.status, 401, 'Anonymous showcase requests must fail');

@@ -88,7 +88,7 @@ export default function TrialApp() {
             <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-800">
               <Database aria-hidden="true" size={14} /> Supabase connected
             </span>
-            <span className="text-xs text-gray-600">AI demo uses sample tickets only</span>
+            <span className="text-xs text-gray-600">{workspace.user.draftsEnabled ? 'AI drafts on request' : 'AI drafts off'}</span>
             <button disabled={deleting} onClick={clearWorkspace} className="flex items-center gap-1.5 py-2 text-xs font-medium text-gray-600 hover:text-red-700 hover:underline">
               <Trash2 aria-hidden="true" size={14} /> Delete workspace
             </button>
@@ -100,7 +100,7 @@ export default function TrialApp() {
             <Route path="/tickets" element={<TicketsPage />} />
             <Route path="/calls" element={<CallsPage />} />
             <Route path="/audit" element={<AuditPage />} />
-            <Route path="/showcase" element={<Showcase />} />
+            <Route path="/showcase" element={<Showcase enabled={workspace.user.draftsEnabled} />} />
             <Route path="*" element={<Navigate to="/tickets" replace />} />
           </Routes>
         </main>

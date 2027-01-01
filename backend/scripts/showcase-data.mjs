@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import fixtures from './showcase-fixtures.json' with {type: 'json'};
-import { cases, dataset, exampleFixes } from '../src/demo/showcaseCases.ts';
+// Offline retrieval benchmark only. The workspace never imports these fixtures.
+const dataset = 'support-52fd57aed9761e01';
 
 const model = 'text-embedding-3-small';
-const fixes = { ...exampleFixes };
+const fixes = {};
 for (const [id,[subject,body]] of Object.entries(fixtures.fixes)) fixes[id] = {subject,body};
-const queries = { ...cases };
+const queries = {};
 for (const [id,[subject,body,approved]] of Object.entries(fixtures.queries)) queries[id] = {subject,body,approved};
 export const samples = [fixes,queries].flatMap((items,i) =>
   Object.entries(items).map(([id,{subject,body}]) => ({kind:i ? 'query' : 'fix',id,subject,body})));
@@ -89,7 +90,7 @@ async function evaluate(sql, name) {
 async function run([action, mode, ...extra]) {
   assert.ok(['seed','evaluate'].includes(action) && ['--mock','--live'].includes(mode) && !extra.length,
     'Use seed or evaluate with --mock or --live');
-  assert.equal(dataset,version,'Pin the reviewed corpus digest in showcaseCases.ts');
+  assert.equal(dataset,version,'Pin the reviewed corpus digest in showcase-data.mjs');
   const mock = mode === '--mock';
   const name = mock ? 'mock-' + dataset : dataset;
   const env = process.env;

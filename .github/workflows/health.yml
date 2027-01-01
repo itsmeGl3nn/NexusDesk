@@ -26,8 +26,8 @@ jobs:
           });
           if (response.status !== 200) throw new Error('Health check returned HTTP ' + response.status);
           const health = await response.json();
-          if (health?.status !== 'ok' || health.database !== 'supabase' || health.aiEnabled !== false) {
-            throw new Error('Expected healthy Supabase with guest AI disabled');
+          if (health?.status !== 'ok' || health.database !== 'supabase' || !(health.aiEnabled === false || (health.aiEnabled === true && health.aiMode === 'manual'))) {
+            throw new Error('Expected healthy Supabase with automatic AI disabled');
           }
-          console.log('NexusDesk API healthy, Supabase connected, guest AI disabled.');
+          console.log('NexusDesk API healthy, Supabase connected, automatic AI disabled.');
           NODE

@@ -62,10 +62,10 @@ export default function TicketIntake({ signedIn }: { signedIn: boolean }) {
         <div className="analysis" id="ai">
           <div className="evidence-title">
             <h2><Sparkles aria-hidden="true" size={20} /> AI assistance</h2>
-            {!signedIn && <span>Samples only</span>}
+            {!signedIn && <span>On request</span>}
           </div>
           <p className="detail">{signedIn ? 'Available when your team enables AI.' : <>
-            Your tickets stay out of the AI demo. <a href="/try/showcase" className="font-semibold underline underline-offset-4">Try a sample case</a>
+            Choose a saved ticket to share its text with OpenAI. <a href="/try/showcase" className="font-semibold underline underline-offset-4">Draft a reply</a>
           </>}</p>
           {capabilities.map(([label, copy], index) => (
             <div key={label} className="insight">

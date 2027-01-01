@@ -1,5 +1,9 @@
 {
   "fixes": {
+    "fix-01": ["Card declined with E4021", "Match the billing postcode to the address held by the card issuer."],
+    "fix-03": ["Checkout shows a pending payment", "Check for a pending charge before attempting another payment."],
+    "fix-04": ["Lost access to the authenticator", "Use an unused recovery code, then enroll the replacement device."],
+    "fix-05": ["No recovery codes after changing phones", "Contact support for identity verification before resetting two-factor authentication."],
     "fix-02": ["Card payment failed with E40210", "Enable international purchases with the issuer before checkout."],
     "fix-06": ["Duplicate receipt emails", "Disable duplicate notifications under billing preferences."],
     "fix-07": ["Password reset link expired", "Request a fresh link and use only the newest email."],
@@ -14,6 +18,9 @@
     "fix-16": ["Reset notification preferences", "Turn on email notifications in the profile."]
   },
   "queries": {
+    "payment": ["Payment failed with E4021", "The checkout declined my card. How can I finish the purchase?", ["fix-01","fix-03"]],
+    "signin": ["I changed phones and cannot sign in", "I lost access to my old device. How do I get a login code?", ["fix-04","fix-05"]],
+    "unknown": ["Does the office have bicycle parking?", "I would like to cycle to my appointment tomorrow.", []],
     "export": ["R712", "My report will not download.", ["fix-09"]],
     "permissions": ["R7120", "The export fails again.", ["fix-10"]],
     "foreign": ["E40210", "Card declined at checkout abroad.", ["fix-02"]],

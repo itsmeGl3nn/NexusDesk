@@ -53,7 +53,10 @@ try {
     try {
       const health = await page.request.get(origin + '/api/ping');
       assert.equal(health.status(), 200, 'API health');
-      assert.deepEqual(await health.json(), { status: 'ok', database: 'supabase', aiEnabled: false });
+      const state = await health.json();
+      assert.deepEqual(state, state.aiEnabled
+        ? { status: 'ok', database: 'supabase', aiEnabled: true, aiMode: 'manual' }
+        : { status: 'ok', database: 'supabase', aiEnabled: false });
       if (!local && process.env.GITHUB_SHA) assert.equal(health.headers()['x-nexusdesk-revision'], process.env.GITHUB_SHA);
       const denied = await page.request.get(origin + '/api/tickets', { headers: { 'x-nexusdesk': 'workspace' } });
       assert.equal(denied.status(), 401, 'No cookie must mean no ticket access');
@@ -77,23 +80,14 @@ try {
       await shot('empty');
       await page.goto(origin + '/try/showcase');
       await page.getByRole('heading', { name: 'AI reply demo' }).waitFor();
+      await button('Create practice ticket').waitFor();
       await checkLayout();
       if (local) {
-        const suggest = button('Show suggested reply');
-        await suggest.press('Enter');
-        await page.getByText('Prewritten example', {exact:true}).waitFor();
-        await page.getByRole('link', { name:'fix-01' }).click();
-        await page.locator('li#fix-01').waitFor();
+        await button('Create practice ticket').click();
+        await button('Draft reply').press('Enter');
+        await page.getByText('Local draft for Missing rows in a monthly export', {exact:true}).waitFor();
         await checkLayout();
         await shot('showcase');
-        await page.getByRole('button',{name:/I changed phones/}).press('Space');
-        await suggest.click();
-        await page.getByRole('link', { name:'fix-04' }).waitFor();
-        await page.getByRole('button',{name:/bicycle parking/}).click();
-        await suggest.click();
-        await page.getByText('Insufficient evidence',{exact:true}).waitFor();
-        await page.goto(origin + '/try/tickets');
-        await page.getByText('No tickets yet.', {exact:false}).waitFor();
         await page.goto(origin + '/');
         await fillTicket(page.locator('form'), 'Landing intake');
         await button('Save and open ticket').click();
