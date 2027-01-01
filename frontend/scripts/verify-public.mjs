@@ -79,13 +79,16 @@ try {
       await checkLayout();
       await shot('empty');
       await page.goto(origin + '/try/showcase');
-      await page.getByRole('heading', { name: 'AI reply demo' }).waitFor();
+      await page.getByRole('heading', { name: 'AI assistance', level: 1 }).waitFor();
       await button('Create practice ticket').waitFor();
       await checkLayout();
       if (local) {
         await button('Create practice ticket').click();
-        await button('Draft reply').press('Enter');
+        await button('Analyze and draft reply').press('Enter');
         await page.getByText('Local draft for Missing rows in a monthly export', {exact:true}).waitFor();
+        for (const label of ['Priority and category', 'Sentiment', 'Escalation risk', 'Past resolutions', 'No relevant match']) {
+          await page.getByText(label, {exact:true}).waitFor();
+        }
         await checkLayout();
         await shot('showcase');
         await page.goto(origin + '/');

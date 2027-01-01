@@ -22,9 +22,9 @@ This example assumes no trend adjustment and no previous case with a matching su
 
 ## Try the AI demo
 
-Open **AI demo** and select **Team locked out**. If the workspace is empty, **Create practice ticket** saves an export issue you can use instead. Use fictional details only. When [drafting is enabled](public-deployment.md#optional-live-showcase), review the displayed text and choose **Draft reply**. Check whether the reply acknowledges the impact and asks for a useful detail without promising a fix.
+Open **AI demo** and select **Team locked out**. If the workspace is empty, **Create practice ticket** saves an export issue you can use instead. Use fictional details only. When [AI is enabled](public-deployment.md#optional-live-showcase), review the displayed text and choose **Analyze and draft reply**. Check the priority, category, sentiment, risk and past resolutions. Check whether the reply acknowledges the impact and asks for a useful detail without promising a fix.
 
-Resolve the ticket in **Tickets** and add the steps that worked. Return to **AI demo** and request another draft. Compare the reply with the saved resolution. No draft goes to a customer. Switching tickets clears the previous draft.
+Resolve the ticket in **Tickets** and add the steps that worked. Create a second ticket with the same fictional customer email and subject describing a repeat issue. Analyze that ticket and compare the cited fix with the original. The agent should check whether the fix applies before sharing it. No draft goes to a customer. Switching tickets clears the previous results.
 
 ## What to show next
 

@@ -6,10 +6,23 @@ import { createTicketStore } from '../store/createTicketStore';
 
 type Guest = Pick<User, 'id' | 'name' | 'role'>;
 
-export type ShowcaseResult = Pick<Ticket, 'ticketId' | 'updatedAt'> & { reply: string };
+export interface Analysis {
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  category: 'technical' | 'account' | 'billing' | 'general';
+  triageReason: string;
+  sentiment: 'positive' | 'neutral' | 'negative';
+  frustration: number;
+  sentimentReason: string;
+  risk: 'low' | 'moderate' | 'high';
+  riskReason: string;
+  match: { ticketId: string; subject: string; resolution: string } | null;
+  matchReason: string;
+}
 
-export function showcase({ ticketId, updatedAt }: Ticket) {
-  return request<ShowcaseResult>('POST', '/showcase', { ticketId, updatedAt });
+export type ShowcaseResult = Pick<Ticket, 'ticketId' | 'updatedAt'> & { reply: string; analysis?: Analysis };
+
+export function showcase({ ticketId, updatedAt }: Ticket, analyze: boolean) {
+  return request<ShowcaseResult>('POST', '/showcase', { ticketId, updatedAt, ...(analyze && { analyze }) });
 }
 
 // Only the HttpOnly cookie survives navigation. No browser database, AWS

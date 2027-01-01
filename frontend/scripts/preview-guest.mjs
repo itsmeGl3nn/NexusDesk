@@ -22,8 +22,12 @@ export async function previewGuest(project) {
           try {
             const api = local.create(origin, {
               generate: async body => {
-                const { subject } = JSON.parse(JSON.parse(body).input);
-                return { reply: 'Local draft for ' + subject };
+                const { subject, history } = JSON.parse(JSON.parse(body).input);
+                return { reply: 'Local draft for ' + subject, ...(history && {
+                  priority:'medium', category:'technical', triageReason:'Missing rows',
+                  sentiment:'neutral', frustration:15, sentimentReason:'Asks a question',
+                  risk:'low', riskReason:'No time pressure', source:0, matchReason:'No earlier match',
+                }) };
               },
             });
             const response = await api(new Request(origin + req.url, {

@@ -133,6 +133,21 @@ try {
   assert.doesNotMatch(document.body.textContent,/Send reply|Prewritten/);
   await click('Missing rows');
   assert.doesNotMatch(document.body.textContent,/Which file format/);
+  await click('Analyze and draft reply');
+  await click('Analyzing');
+  assert.deepEqual(submissions.at(-1),{...first,analyze:true});
+  assert.equal(submissions.length,4);
+  await act(async () => reply({...first,reply:'What filters were active?',analysis:{
+    priority:'urgent',category:'technical',triageReason:'Blocked export',
+    sentiment:'negative',frustration:85,sentimentReason:'Repeated failure',
+    risk:'high',riskReason:'Deadline approaching',matchReason:'Same export',
+    match:{ticketId:second.ticketId,subject:'Earlier case',resolution:'Restored all statuses'},
+  }}));
+  for (const text of ['urgent · technical','negative · 85/100','Deadline approaching','Restored all statuses','What filters were active?']) {
+    assert.ok(document.body.textContent.includes(text), text);
+  }
+  await click('Clear results');
+  assert.doesNotMatch(document.body.textContent,/Restored all statuses|What filters were active/);
   actor.draftsEnabled = false;
   await act(async () => {
     window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));

@@ -7,8 +7,8 @@ import { openWorkspace } from '../../trial/createTrial'
 const capabilities = [
   ['Priority and category', 'Triage can suggest how urgent a request is and whether it concerns billing, account access, a technical issue or a general question.'],
   ['Sentiment', 'The model can identify frustration in the customer’s message and explain which words informed its assessment.'],
-  ['Escalation risk', 'The scoring rules consider frustration, priority, a missed or approaching deadline, reopened cases and repeat issues.'],
-  ['Past resolutions', 'Retrieval can look for related fixes in your team’s resolved tickets. An agent reviews any suggested reply before sharing it.'],
+  ['Escalation risk', 'See how urgency, frustration, a service deadline and repeat issues affect the risk of escalation.'],
+  ['Past resolutions', 'Compare this issue with the same customer’s resolved tickets in your workspace. Review the saved fix and why it may apply.'],
 ]
 
 export default function TicketIntake({ signedIn }: { signedIn: boolean }) {
@@ -65,7 +65,7 @@ export default function TicketIntake({ signedIn }: { signedIn: boolean }) {
             {!signedIn && <span>On request</span>}
           </div>
           <p className="detail">{signedIn ? 'Available when your team enables AI.' : <>
-            Choose a saved ticket to share its text with OpenAI. <a href="/try/showcase" className="font-semibold underline underline-offset-4">Draft a reply</a>
+            Choose a saved ticket to see all four results and a suggested reply. <a href="/try/showcase" className="font-semibold underline underline-offset-4">Open AI demo</a>
           </>}</p>
           {capabilities.map(([label, copy], index) => (
             <div key={label} className="insight">

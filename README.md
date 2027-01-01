@@ -19,13 +19,13 @@ The public beta opens an empty workspace without a login. Try this fictional cas
 
 ## What each workspace offers
 
-Open **AI demo** at `/try/showcase` and select a saved ticket. In an empty workspace, choose **Create practice ticket** to save an export issue. With [drafts enabled](docs/public-deployment.md#optional-live-showcase), **Draft reply** sends the displayed ticket text and status to OpenAI. Review the result before using it. NexusDesk never sends the reply to the customer.
+Open **AI demo** at `/try/showcase` and select a saved ticket. In an empty workspace, choose **Create practice ticket** to save an export issue. With [AI enabled](docs/public-deployment.md#optional-live-showcase), **Analyze and draft reply** checks priority and category, sentiment, escalation risk and past resolutions in one request. **Draft reply only** excludes history. Review the suggestions before using them. NexusDesk never sends a reply to the customer.
 
 | Capability | Public beta | Authenticated workspace |
 | --- | --- | --- |
 | Ticket workflow | Create, edit, self-assign and resolve cases | Assign within a team and filter by owner or status |
 | Calls and history | Simulated calls, notes and a guest audit trail | Simulated calls and notes with role-based audit access |
-| AI assistance | Optional drafts for one selected ticket | Optional priority, category and sentiment analysis |
+| AI assistance | On-demand analysis, past fixes and drafts | Optional priority, category and sentiment analysis |
 | Escalation and search | [Worked example](docs/contact-center-capabilities.md) | Rules-based risk estimates on active edits and tenant-scoped resolution search |
 | Access | Browser cookie for one guest workspace | Cognito sign-in with agent, supervisor and administrator roles |
 
@@ -40,7 +40,7 @@ On active ticket edits, escalation rules combine priority, frustration, deadline
 Both workspaces use React, TypeScript and Vite. They have separate application entry points, APIs and data stores.
 
 - **Public beta.** Vercel serves the pages and forwards API requests to a Supabase Edge Function. The function runs TypeScript with Deno and stores records in PostgreSQL.
-- **Workspace drafts.** The Edge Function checks the session, ticket ownership and version before requesting a reply from GPT-6.2 Sol. Drafts never use the shared retrieval benchmark or enter a shared cache.
+- **Workspace analysis.** The Edge Function checks the session, ownership and version before calling GPT-6.2 Sol. Only analysis looks up related fixes for the same customer within the guest workspace. Results stay out of the shared benchmark and cache.
 - **Authenticated workspace.** AWS Lambda runs the backend with Node.js 22. Floci simulates the AWS services during local development.
 - **Optional AI service.** A separate Python container handles OpenAI requests for the authenticated workspace. The pilot limit is 10 requests per minute and 100 per day across generation and embeddings.
 
